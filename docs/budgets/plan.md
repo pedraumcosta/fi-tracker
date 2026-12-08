@@ -121,7 +121,25 @@ Unmodified copy of the take-home.
 `docs/budgets/research.md`, this plan, `docs/adr/0001-python-budgets-service.md`; `.claude/` no
 longer ignored so the agent setup can be shown.
 
-### 3. Fix: receipt-scanned transactions are stored as income
+### 3. Fix: transaction dates are shown a day early west of UTC
+
+Found by the baseline run. On the untouched copy, 149 of 150 end-to-end tests pass on a machine
+set to UTC−3; `tests/e2e/transactions-list.spec.ts` ("table displays transactions with correct
+columns") fails because a transaction dated 2025-01-15 is displayed as "Jan 14, 2025".
+
+Cause: `formatTxDate` in `src/routes/_authed/transactions.tsx` parses the stored calendar date as
+UTC midnight (`new Date(iso + "Z")`) and then formats it in the browser's local time zone. Any
+user west of UTC sees every transaction one day early. The test passes on a UTC machine such as
+CI, which is why it went unnoticed.
+
+- Format with `timeZone: "UTC"` for both the date and the time part, so a calendar date is shown
+  as stored.
+- Check the other places that display a transaction date for the same pattern.
+- Regression check: the existing test, plus Playwright configured with a non-UTC time zone
+  (`timezoneId`) so the suite catches this class of bug on any machine.
+- First of the fixes because every later step relies on `pnpm run check` being green locally.
+
+### 4. Fix: receipt-scanned transactions are stored as income
 
 Confirmed by reading the code. `saveReceiptAndLink` in `src/server/receipts.functions.ts` inserts
 the new transaction with `amount_minor: data.totalMinor`, a positive number, while the same screen
@@ -139,7 +157,7 @@ dashboard and would never count toward a budget.
 - Tests: a receipt saved as a new transaction is an expense; the migration flips a positive
   receipt row and leaves manual, imported and already-negative rows untouched.
 
-### 4. Fix: deleting a category is not scoped to its owner
+### 5. Fix: deleting a category is not scoped to its owner
 
 Confirmed by reading the code. In `deleteCategory` (`src/server/categories.functions.ts`) the
 final deletes of categories and categorization rules, and the reset of receipt items, are not
@@ -150,19 +168,19 @@ runs outside a transaction, so a failure midway leaves partial state.
 - Every statement scoped to the user; the whole operation in one transaction.
 - Regression test: user B cannot delete user A's category, and nothing of A's changes.
 
-### 5. Schema and compliance (TypeScript)
+### 6. Schema and compliance (TypeScript)
 
 - `src/db/schema.ts`: `budgets`, `budget_alerts`; generated migration.
 - `src/server/compliance.server.ts`: budgets and alerts added to `collectUserExport`,
   `buildExportZip` (`budgets.csv` and `export.json`) and `hardDeleteUser` (before categories).
 - `deleteCategory`: remove the budgets and alerts of deleted categories, inside the transaction
-  added in step 4.
+  added in step 5.
 - `src/server/ownership.server.ts`: `budget` added to `OWNED_TABLES`.
 - `messages/en.json`: privacy text and account-deleted email mention budgets.
 - Tests extended: `tests/compliance.test.ts` (seed helper and the "removes every row" list),
   `tests/authorization.test.ts`, `tests/db-migrate.test.ts`.
 
-### 6. Python service core
+### 7. Python service core
 
 New `services/budgets/`: uv, FastAPI, SQLAlchemy Core + psycopg, pydantic-settings, structlog;
 ruff, mypy, pytest.
@@ -193,7 +211,7 @@ ruff, mypy, pytest.
   - missing, zero and negative limits rejected;
   - schema contract test.
 
-### 7. Alerts and email (Python)
+### 8. Alerts and email (Python)
 
 - `alerts.py`: `evaluate_user` with the transaction described under "Over-budget email".
 - `email.py`: console, test and resend providers with the same environment variable names as
@@ -212,7 +230,7 @@ ruff, mypy, pytest.
   - parent and child budgets each send their own;
   - the ledger row stores spent and limit at the time of the alert.
 
-### 8. Node integration
+### 9. Node integration
 
 - `src/db/index.ts`: start `PGLiteSocketServer` when `PGLITE_SOCKET_PORT` is set
   (`@electric-sql/pglite-socket@0.2.7`).
@@ -227,7 +245,7 @@ ruff, mypy, pytest.
   `SESSION_SECRET`.
 - Unit tests: token contents and expiry, error mapping, environment validation, entitlements.
 
-### 9. Budgets UI
+### 10. Budgets UI
 
 - `src/routes/_authed/budgets.tsx`, modelled on `categories.tsx`: TanStack Query, add and edit
   dialogs, delete confirmation, loading and empty states.
@@ -242,7 +260,7 @@ ruff, mypy, pytest.
 - `src/components/sidebar.tsx` navigation entry; strings in `messages/en.json`.
 - Billing page: budgets usage line, and budgets mentioned in the Free and Pro descriptions.
 
-### 10. End-to-end tests and tooling
+### 11. End-to-end tests and tooling
 
 - `playwright.config.ts`: `webServer` starts the Python service and the app.
 - `tests/e2e/budgets.spec.ts`:
@@ -263,7 +281,7 @@ ruff, mypy, pytest.
 - `package.json`: `dev` runs both processes; `check` also runs ruff, mypy and pytest.
 - `README.md`, `AGENTS.md`, `CLAUDE.md`: Python requirements and commands.
 
-### 11. Ship and write-up
+### 12. Ship and write-up
 
 - `services/budgets/Dockerfile`; `docker-compose.yml` with app, budgets service and Postgres.
 - Python job in `.github/workflows/ci.yml`.
@@ -271,12 +289,12 @@ ruff, mypy, pytest.
 - `docs/budgets/notes.md`: design decisions, known limitations, and existing issues found but
   deliberately not fixed (listed below).
 
-### 12. Stretch: MCP tools
+### 13. Stretch: MCP tools
 
 Read-only `list_budgets` and `get_budget_status` on the Python service (official `mcp` SDK,
 streamable HTTP), with the same token auth and tenant scoping, tests, and a short section in the
 ADR. Built in the Python service and not on the existing `/mcp` route, which has no
-authentication. Built only after steps 1–11 are green.
+authentication. Built only after steps 1–12 are green.
 
 ## Existing issues found but not fixed
 
@@ -290,16 +308,16 @@ Verified in the code; outside this feature's scope and reported in the write-up.
 
 | Criterion | Step |
 |---|---|
-| Budgets page in navigation | 9 |
-| Add, change limit, remove | 6, 9 |
-| Limit, spent, left, over-budget state | 6, 9 |
-| Parent includes subcategories | 6 |
-| Only spending counts | 3, 6 |
-| Monthly reset | 6 |
-| One email per budget per month | 7, 8 |
-| Free 3 / Pro unlimited | 6, 9 |
-| Existing functionality intact | every step runs the full check; 3 and 4 fix existing defects |
-| Compliance (export, deletion) | 5 |
+| Budgets page in navigation | 10 |
+| Add, change limit, remove | 7, 10 |
+| Limit, spent, left, over-budget state | 7, 10 |
+| Parent includes subcategories | 7 |
+| Only spending counts | 4, 7 |
+| Monthly reset | 7 |
+| One email per budget per month | 8, 9 |
+| Free 3 / Pro unlimited | 7, 10 |
+| Existing functionality intact | every step runs the full check; 3, 4 and 5 fix existing defects |
+| Compliance (export, deletion) | 6 |
 
 ## Verification
 
@@ -322,5 +340,7 @@ Verified in the code; outside this feature's scope and reported in the write-up.
 ## Open points
 
 - The shared embedded database is proven in a spike, not yet under the full parallel test suite.
-- The baseline end-to-end run on the untouched copy has not completed yet (typecheck, lint and
-  199 unit tests pass).
+- Baseline on the untouched copy: typecheck, lint and 199 unit tests pass; end-to-end is 149 of
+  150, with the one failure explained and fixed in step 3.
+- The Playwright browser installer hangs while unpacking on this machine (Node 26; the repo
+  targets Node 22). Worked around by unpacking by hand; cause not confirmed.
