@@ -5,8 +5,16 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 from sqlalchemy import Connection, Text, cast, delete, func, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from budgets_service.tables import budgets, categories, subscriptions, transactions, users
+from budgets_service.tables import (
+    budget_alerts,
+    budgets,
+    categories,
+    subscriptions,
+    transactions,
+    users,
+)
 
 # Stripe statuses that keep Pro entitlements; mirrors ENTITLED_STATUSES in the
 # Node app's src/server/billing.server.ts.
@@ -166,3 +174,55 @@ def effective_plan(conn: Connection, user_id: str) -> str:
     if row is not None and row.plan == "pro" and row.status in ENTITLED_STATUSES:
         return "pro"
     return "free"
+
+
+def verified_email(conn: Connection, user_id: str) -> str | None:
+    """The user's address if it is verified, else None. Same rule as
+    isEmailVerified in the Node app: an address and a verification time."""
+    row = conn.execute(
+        select(users.c.email, users.c.email_verified_at).where(users.c.id == user_id).limit(1)
+    ).first()
+    if row is None or not row.email or row.email_verified_at is None:
+        return None
+    return str(row.email)
+
+
+def claim_alert(
+    conn: Connection,
+    *,
+    alert_id: str,
+    user_id: str,
+    category_id: str,
+    month: str,
+    spent_minor: int,
+    limit_minor: int,
+    now: datetime,
+) -> bool:
+    """Insert the ledger row for (user, category, month). True when this
+    transaction now holds it; False when an alert already exists.
+
+    A concurrent transaction that inserted the same key and has not finished
+    makes this statement wait: it then returns False if the other committed,
+    or inserts if the other rolled back.
+    """
+    row = conn.execute(
+        pg_insert(budget_alerts)
+        .values(
+            id=alert_id,
+            user_id=user_id,
+            category_id=category_id,
+            month=month,
+            spent_minor=spent_minor,
+            limit_minor=limit_minor,
+            sent_at=now,
+        )
+        .on_conflict_do_nothing(
+            index_elements=[
+                budget_alerts.c.user_id,
+                budget_alerts.c.category_id,
+                budget_alerts.c.month,
+            ]
+        )
+        .returning(budget_alerts.c.id)
+    ).first()
+    return row is not None

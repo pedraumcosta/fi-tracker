@@ -6,15 +6,20 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy import Engine
 
-from budgets_service.api import router
+from budgets_service.api import router, test_router
 from budgets_service.config import Settings
 from budgets_service.db import build_engine
+from budgets_service.email import EmailSender, build_sender
 from budgets_service.errors import install_error_handlers
 from budgets_service.logging import configure_logging, install_request_logging
 
 
-def create_app(settings: Settings, engine: Engine | None = None) -> FastAPI:
-    """Build the app. Tests pass their own settings and engine."""
+def create_app(
+    settings: Settings,
+    engine: Engine | None = None,
+    email_sender: EmailSender | None = None,
+) -> FastAPI:
+    """Build the app. Tests pass their own settings, engine and email sender."""
     settings.validate_for_startup()
     configure_logging(settings.log_level)
     owned_engine = engine is None
@@ -37,8 +42,11 @@ def create_app(settings: Settings, engine: Engine | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.engine = app_engine
+    app.state.email_sender = email_sender or build_sender(settings)
 
     install_request_logging(app)
     install_error_handlers(app)
     app.include_router(router)
+    if settings.test_mode:
+        app.include_router(test_router)
     return app

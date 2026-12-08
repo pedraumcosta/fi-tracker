@@ -52,3 +52,9 @@ class BudgetList(BaseModel):
     month: str
     budgets: list[BudgetOut]
     usage: BudgetUsage
+
+
+class AlertEvaluation(BaseModel):
+    over: int
+    sent: int
+    failed: int

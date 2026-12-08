@@ -25,6 +25,7 @@ from budgets_service.app import create_app
 from budgets_service.auth import mint_token
 from budgets_service.config import Settings, to_sqlalchemy_url
 from budgets_service.db import build_engine
+from budgets_service.email import CaptureSender, EmailMessage
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MIGRATIONS = REPO_ROOT / "drizzle"
@@ -104,9 +105,27 @@ def clock() -> Clock:
     return Clock()
 
 
+class Outbox(CaptureSender):
+    """The test email provider, with a switch to make sends fail."""
+
+    failing: bool = False
+
+    def send(self, message: EmailMessage, *, idempotency_key: str) -> None:
+        if self.failing:
+            raise RuntimeError("email provider is down")
+        super().send(message, idempotency_key=idempotency_key)
+
+
 @pytest.fixture
-def client(settings: Settings, engine: Engine, clock: Clock) -> Iterator[TestClient]:
-    app = create_app(settings, engine)
+def outbox() -> Outbox:
+    return Outbox()
+
+
+@pytest.fixture
+def client(
+    settings: Settings, engine: Engine, clock: Clock, outbox: Outbox
+) -> Iterator[TestClient]:
+    app = create_app(settings, engine, outbox)
     app.state.clock = clock
     with TestClient(app) as test_client:
         yield test_client
@@ -125,7 +144,10 @@ class World:
     engine: Engine
     _account_of: dict[str, str] = field(default_factory=dict)
 
-    def user(self, *, plan: str | None = None, status: str = "active") -> str:
+    def user(
+        self, *, plan: str | None = None, status: str = "active", verified: bool = False
+    ) -> str:
+        """A user with no email address, or with a verified one."""
         user_id = f"u-{uuid.uuid4().hex[:12]}"
         account_id = f"acc-{uuid.uuid4().hex[:12]}"
         with self.engine.begin() as conn:
@@ -140,7 +162,22 @@ class World:
         self._account_of[user_id] = account_id
         if plan:
             self.set_plan(user_id, plan, status)
+        if verified:
+            self.set_email(user_id, verified=True)
         return user_id
+
+    @staticmethod
+    def email_of(user_id: str) -> str:
+        return f"{user_id}@example.test"
+
+    def set_email(self, user_id: str, *, verified: bool) -> str:
+        email = self.email_of(user_id)
+        with self.engine.begin() as conn:
+            conn.execute(
+                text("UPDATE users SET email = :email, email_verified_at = :at WHERE id = :id"),
+                {"email": email, "at": NOW if verified else None, "id": user_id},
+            )
+        return email
 
     def set_plan(self, user_id: str, plan: str, status: str = "active") -> None:
         with self.engine.begin() as conn:

@@ -5,6 +5,7 @@ two processes share a setting, and the same fail-closed stance in production.
 """
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -14,6 +15,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 DEV_SERVICE_SECRET = "dev-budgets-service-secret-change-in-production"  # noqa: S105
 
 MIN_SECRET_LENGTH = 32
+
+EmailProvider = Literal["console", "test", "resend"]
+
+DEFAULT_EMAIL_FROM = "Finance Tracker <no-reply@localhost>"
+DEFAULT_APP_BASE_URL = "http://localhost:3000"
 
 
 class Settings(BaseSettings):
@@ -45,11 +51,40 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("BILLING_FREE_MAX_BUDGETS"),
     )
 
+    # Transactional email: the same variables and rules as the Node app's
+    # src/server/env.ts, so one configuration serves both processes.
+    email_provider_name: str | None = Field(default=None, validation_alias="EMAIL_PROVIDER")
+    resend_api_key: str | None = Field(default=None, validation_alias="RESEND_API_KEY")
+    email_from_address: str | None = Field(default=None, validation_alias="EMAIL_FROM")
+    app_base_url_raw: str | None = Field(default=None, validation_alias="APP_BASE_URL")
+
     log_level: str = Field(default="info", validation_alias="LOG_LEVEL")
 
     @property
     def is_production(self) -> bool:
         return self.node_env == "production"
+
+    @property
+    def email_from(self) -> str:
+        return self.email_from_address or DEFAULT_EMAIL_FROM
+
+    @property
+    def app_base_url(self) -> str:
+        return (self.app_base_url_raw or DEFAULT_APP_BASE_URL).rstrip("/")
+
+    def email_provider(self) -> EmailProvider:
+        """Test mode captures email in memory, development prints it, and
+        production must name a real provider."""
+        if self.test_mode:
+            return "test"
+        if self.email_provider_name == "resend":
+            return "resend"
+        if self.is_production:
+            raise RuntimeError(
+                "EMAIL_PROVIDER must be configured in production (supported: resend). "
+                "Refusing to boot."
+            )
+        return "console"
 
     def resolved_database_url(self) -> str:
         """The Postgres URL to use, as a SQLAlchemy URL for the psycopg driver.
@@ -79,6 +114,13 @@ class Settings(BaseSettings):
                 "BUDGETS_SERVICE_SECRET must not be the dev fallback in production. "
                 "Refusing to boot."
             )
+        if self.email_provider() == "resend" and not self.resend_api_key:
+            raise RuntimeError("RESEND_API_KEY must be set when EMAIL_PROVIDER=resend.")
+        if self.is_production and not self.test_mode:
+            if not self.email_from_address:
+                raise RuntimeError("EMAIL_FROM must be set in production. Refusing to boot.")
+            if not self.app_base_url_raw:
+                raise RuntimeError("APP_BASE_URL must be set in production. Refusing to boot.")
         self.resolved_database_url()
 
 

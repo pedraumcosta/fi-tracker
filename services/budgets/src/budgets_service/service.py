@@ -11,7 +11,13 @@ from sqlalchemy import Connection
 from sqlalchemy.exc import IntegrityError
 
 from budgets_service import errors, repo
-from budgets_service.domain import budget_month, budget_state, percent_used, roll_up_spend
+from budgets_service.domain import (
+    BudgetMonth,
+    budget_month,
+    budget_state,
+    percent_used,
+    roll_up_spend,
+)
 from budgets_service.schemas import BudgetList, BudgetOut, BudgetUsage
 
 
@@ -19,11 +25,9 @@ def _max_budgets(plan: str, free_max_budgets: int) -> int | None:
     return None if plan == "pro" else free_max_budgets
 
 
-def list_budgets(
-    conn: Connection, user_id: str, *, now: datetime, free_max_budgets: int
-) -> BudgetList:
-    """All of the user's budgets with their status for the current budget month."""
-    month = budget_month(now)
+def budget_statuses(conn: Connection, user_id: str, month: BudgetMonth) -> list[BudgetOut]:
+    """The user's budgets with limit, spent, left and state for one budget
+    month, sorted by category name. Read-only."""
     categories = repo.list_categories(conn, user_id)
     by_id = {c.id: c for c in categories}
     spent = roll_up_spend(
@@ -52,6 +56,15 @@ def list_budgets(
             )
         )
     out.sort(key=lambda b: (b.category_name.casefold(), b.id))
+    return out
+
+
+def list_budgets(
+    conn: Connection, user_id: str, *, now: datetime, free_max_budgets: int
+) -> BudgetList:
+    """All of the user's budgets with their status for the current budget month."""
+    month = budget_month(now)
+    out = budget_statuses(conn, user_id, month)
 
     plan = repo.effective_plan(conn, user_id)
     return BudgetList(

@@ -62,10 +62,45 @@ def test_refuses_a_short_secret() -> None:
         settings(DATABASE_URL=URL, BUDGETS_SERVICE_SECRET="too-short").validate_for_startup()
 
 
-def test_production_boots_with_a_real_secret() -> None:
-    settings(
-        NODE_ENV="production", DATABASE_URL=URL, BUDGETS_SERVICE_SECRET=GOOD_SECRET
-    ).validate_for_startup()
+PRODUCTION = {
+    "NODE_ENV": "production",
+    "DATABASE_URL": URL,
+    "BUDGETS_SERVICE_SECRET": GOOD_SECRET,
+    "EMAIL_PROVIDER": "resend",
+    "RESEND_API_KEY": "re_test",
+    "EMAIL_FROM": "Finance Tracker <alerts@example.test>",
+    "APP_BASE_URL": "https://app.example.test/",
+}
+
+
+def test_production_boots_with_a_complete_configuration() -> None:
+    production = settings(**PRODUCTION)
+    production.validate_for_startup()
+    assert production.email_provider() == "resend"
+    assert production.app_base_url == "https://app.example.test"
+
+
+@pytest.mark.parametrize(
+    ("missing", "message"),
+    [
+        ("EMAIL_PROVIDER", "EMAIL_PROVIDER must be configured in production"),
+        ("RESEND_API_KEY", "RESEND_API_KEY must be set"),
+        ("EMAIL_FROM", "EMAIL_FROM must be set in production"),
+        ("APP_BASE_URL", "APP_BASE_URL must be set in production"),
+    ],
+)
+def test_production_refuses_to_boot_without_working_email(missing: str, message: str) -> None:
+    # Same rule as the Node app: an alert that cannot be sent is a broken feature.
+    env = {k: v for k, v in PRODUCTION.items() if k != missing}
+    with pytest.raises(RuntimeError, match=message):
+        settings(**env).validate_for_startup()
+
+
+def test_email_provider_by_environment() -> None:
+    assert settings(DATABASE_URL=URL).email_provider() == "console"
+    assert settings(DATABASE_URL=URL, EMAIL_PROVIDER="resend").email_provider() == "resend"
+    # Test mode always captures, whatever else is configured.
+    assert settings(TEST_MODE="1", EMAIL_PROVIDER="resend").email_provider() == "test"
 
 
 def test_free_budget_cap_defaults_to_three_and_must_be_positive() -> None:
