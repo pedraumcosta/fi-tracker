@@ -1,0 +1,44 @@
+"""Application factory."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from sqlalchemy import Engine
+
+from budgets_service.api import router
+from budgets_service.config import Settings
+from budgets_service.db import build_engine
+from budgets_service.errors import install_error_handlers
+from budgets_service.logging import configure_logging, install_request_logging
+
+
+def create_app(settings: Settings, engine: Engine | None = None) -> FastAPI:
+    """Build the app. Tests pass their own settings and engine."""
+    settings.validate_for_startup()
+    configure_logging(settings.log_level)
+    owned_engine = engine is None
+    app_engine = engine or build_engine(settings.resolved_database_url())
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        yield
+        if owned_engine:
+            app_engine.dispose()
+
+    app = FastAPI(
+        title="Budgets service",
+        version="0.1.0",
+        lifespan=lifespan,
+        # Private service: no interactive docs in production.
+        docs_url=None if settings.is_production else "/docs",
+        redoc_url=None,
+        openapi_url=None if settings.is_production else "/openapi.json",
+    )
+    app.state.settings = settings
+    app.state.engine = app_engine
+
+    install_request_logging(app)
+    install_error_handlers(app)
+    app.include_router(router)
+    return app

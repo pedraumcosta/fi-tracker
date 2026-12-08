@@ -13,6 +13,34 @@ Individual commands are still available if you need them:
 - For unit tests, run `pnpm run test`
 - For E2E tests, run `pnpm run test:e2e`
 
+## Budgets service (Python)
+
+Monthly category budgets are implemented by a separate Python service in `services/budgets/`
+(FastAPI, SQLAlchemy Core, psycopg 3). Read `docs/adr/` and `docs/budgets/plan.md` before
+changing anything about budgets; `GLOSSARY.md` defines the terms.
+
+**Running it.** Use `uv`, never `pip`. The service and its tests need a real Postgres
+(`docs/adr/0005`); the default is the one in `docker-compose.yml`.
+
+- `docker compose up -d db` starts Postgres 16 on local port 54329.
+- From `services/budgets/`: `uv run pytest`, `uv run ruff check .`, `uv run mypy`.
+- The tests create their own database, apply the SQL migrations from `drizzle/`, and drop it.
+
+**Rules.**
+
+- **Budget behaviour lives in Python**: limits, spent, states, the budget cap, alerts and the
+  alert email. The Node app only proxies to the service. Node keeps what must run inside its own
+  transactions: data export, account deletion and category clean-up.
+- **Drizzle is the only migration tool.** Change the schema in `src/db/schema.ts` and generate a
+  migration. Then update `services/budgets/src/budgets_service/tables.py` to match; the contract
+  test (`tests/test_schema_contract.py`) fails if they differ.
+- **Every Python query filters by user id.** The user id comes only from the verified service
+  token, never from a request body or path.
+- **New code that writes transactions, or changes a transaction's category or a category's
+  parent, must call the budget notification** after its own commit (`docs/adr/0002`). A missed
+  call site means late or missing over-budget emails.
+- **Reads never send email.**
+
 ## Documentation reference
 
 ### Tanstack Start
@@ -113,7 +141,5 @@ m.current_locale({ locale: "en" });         // message with parameters
 ```
 
 **Adding new messages:** Add keys to `messages/en.json`, then run `pnpm run i18n:compile` to regenerate `src/paraglide/`.
-
-**Reference:** See `todo.md` for the full migration guide and Paraglide usage examples.
 
 ---

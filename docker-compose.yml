@@ -1,0 +1,27 @@
+# Local Postgres for development and tests (docs/adr/0005).
+#
+#   docker compose up -d db
+#
+# The budgets service always runs against a real Postgres, and the Node app
+# shares that database with it. The port is non-default so this never
+# collides with a Postgres already installed on the machine. Any other
+# reachable Postgres works too: point the URLs in .env at it instead.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: finance
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d finance"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:
