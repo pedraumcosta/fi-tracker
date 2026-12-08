@@ -91,6 +91,13 @@ reach the same data.
 - Not yet tested: behaviour under the full parallel Playwright suite. That is the first thing to
   confirm when the integration is built.
 
+**Update.** That confirmation failed. With Node and Python using the database at the same time,
+a Node write was lost inside a Python transaction, and with Node routed through the socket too,
+one end-to-end test failed on a statement crossed between connections. The first spike above
+did not catch this because its in-process queries were reads and it never held a transaction
+open across a Node write. The budgets service now runs against a real Postgres; see
+[ADR 0005](../adr/0005-real-postgres-for-the-budgets-service.md).
+
 ## Sources
 
 1. https://support.ynab.com/en_us/when-the-month-rolls-over-a-guide-rkyyd6qC9.md

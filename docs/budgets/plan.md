@@ -7,7 +7,9 @@ and recorded here, in the ADRs and in `GLOSSARY.md`; implementation starts at st
 - [0001](../adr/0001-python-budgets-service.md) Python budgets service behind the Node app
 - [0002](../adr/0002-over-budget-alert-delivery.md) Over-budget alert delivery
 - [0003](../adr/0003-shared-database-in-dev-and-tests.md) Shared database in development and tests
+  (superseded by 0005)
 - [0004](../adr/0004-budget-semantics.md) Budget semantics
+- [0005](../adr/0005-real-postgres-for-the-budgets-service.md) Real Postgres for the budgets service
 
 ## Goal
 
@@ -26,9 +28,12 @@ in a Python service; the existing React UI gets the page; Node is a thin authent
 Browser ─ session cookie ─> Node app (TanStack server fn: session, CSRF, request id)
                               └─ HTTP + 60s HS256 token {sub: userId} + x-request-id ─> Python budgets service (FastAPI, private)
 
-One Postgres for both:
-  dev / tests : Node exposes its embedded PGlite on a local socket (PGLITE_SOCKET_PORT)
-  production  : both connect with DATABASE_URL
+One real Postgres for both, in every environment where the budgets service runs:
+  production            : DATABASE_URL
+  development           : DATABASE_URL, Postgres 16 from docker-compose by default
+  end-to-end tests      : a fresh database per run, passed as TEST_DATABASE_URL
+  Python tests          : their own fresh database on the same server
+  Node unit tests       : unchanged, in-memory PGlite (no budgets service involved)
 ```
 
 - Drizzle stays the only migration tool. Python declares matching SQLAlchemy Core tables and a
@@ -226,8 +231,12 @@ Core instead of the ORM keeps the recursive rollup and the ledger insert as plai
 - Plan read from `subscriptions` with the same entitled statuses as `billing.server.ts`
   (`active`, `trialing`, `past_due`).
 - The clock is injectable so month boundaries are testable.
-- Tests run over a real Postgres connection: a pytest fixture starts
-  `scripts/pglite-server.mjs` (in-memory PGlite with the repo's migrations, free port).
+- `docker-compose.yml` with a Postgres 16 service on a non-default local port. Introduced in this
+  step because the Python tests need it.
+- Tests run against real Postgres: a pytest fixture creates a fresh database for the session,
+  applies the repo's SQL migrations from `drizzle/` in journal order, and drops the database
+  afterwards. The server URL comes from an environment variable, defaulting to the compose
+  service.
 - Cases:
   - rollup across child and grandchild categories;
   - income and refunds ignored; uncategorized spending ignored;
@@ -266,8 +275,8 @@ Core instead of the ORM keeps the recursive rollup and the ledger insert as plai
 
 ### 10. Node integration
 
-- `src/db/index.ts`: start `PGLiteSocketServer` when `PGLITE_SOCKET_PORT` is set
-  (`@electric-sql/pglite-socket@0.2.7`).
+- `src/db/index.ts`: in test mode, use `TEST_DATABASE_URL` when it is set; otherwise in-memory
+  PGlite as before. Test mode still never reads `DATABASE_URL`. Unit test for the selection.
 - `src/server/budgets-client.server.ts`: token minting, request-id header, timeout, error mapping.
 - `src/server/budgets.functions.ts`: server functions following the `AGENTS.md` pattern.
 - `notifyBudgetsChanged(userId)` after committed writes at the sites listed under "Over-budget
@@ -301,7 +310,10 @@ Core instead of the ORM keeps the recursive rollup and the ledger insert as plai
 
 ### 12. End-to-end tests and tooling
 
-- `playwright.config.ts`: `webServer` starts the Python service and the app.
+- `playwright.config.ts`: `webServer` runs a start script that creates a fresh database, starts
+  the Python service and the app against it, and drops the database when the run ends.
+- The existing 151 end-to-end tests now run on Postgres instead of PGlite (verified once in a
+  spike; re-verified here, including repeated runs).
 - `tests/e2e/budgets.spec.ts`:
   - navigation and empty state;
   - create, change limit, remove;
@@ -320,8 +332,9 @@ Core instead of the ORM keeps the recursive rollup and the ledger insert as plai
   - a scanned receipt counts toward a budget.
 - `tests/e2e/sidebar.spec.ts`: Budgets entry.
 - `package.json`: `dev` runs both processes; `check` also runs ruff, mypy and pytest.
-- Python is a hard requirement: if `uv` is missing, `dev` and `check` stop with a one-line
-  message naming the install command. The app is never started without the budgets service.
+- Python and Postgres are hard requirements: if `uv` is missing, or no Postgres is reachable,
+  `dev` and `check` stop with a one-line message naming the fix (`uv` install command, or
+  `docker compose up -d db`). The app is never started without the budgets service.
 - `README.md`: Python requirements and commands.
 - `AGENTS.md`, `CLAUDE.md`: self-verification wording and the identity check (see "Agent guidance
   and setup").
@@ -438,7 +451,9 @@ Verified in the code and reported in the write-up.
 
 ## Open points
 
-- The shared embedded database is proven in a spike, not yet under the full parallel test suite.
+- Sharing the embedded database over a socket was tested and rejected (ADR 0005). On real
+  Postgres the existing end-to-end suite has passed once; repeated runs, the per-run database
+  script and the budgets service itself are still to be verified as they are built.
 - Baseline on the untouched copy: typecheck, lint and 199 unit tests pass; end-to-end is 149 of
   150, with the one failure explained and fixed in step 3.
 - The Playwright browser installer hangs while unpacking on this machine (Node 26; the repo

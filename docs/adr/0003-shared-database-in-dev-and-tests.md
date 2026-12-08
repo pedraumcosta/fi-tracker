@@ -1,6 +1,12 @@
 # ADR 0003: In development and tests, Python reaches the embedded database through a socket
 
-**Status:** accepted · **Date:** 2026-12-08
+**Status:** superseded by [ADR 0005](0005-real-postgres-for-the-budgets-service.md) · **Date:** 2026-12-08
+
+> **Superseded before implementation.** This record named one unproven point: how the socket
+> behaves when Node and Python use the database at the same time. Two spikes then showed it is
+> not safe: a Node write can be lost inside a Python transaction, and concurrent connections can
+> run each other's statements. The fallback named below (a real Postgres) is now the decision.
+> The text is kept unchanged as the record of what was decided at the time and why.
 
 ## Context
 

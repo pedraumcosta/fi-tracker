@@ -33,10 +33,11 @@ the only public entry point.
 3. **Split of responsibilities.** Python owns the rules: validation, spend calculation, plan cap,
    alert evaluation and the alert email. Node keeps the operations that must run inside its own
    existing transactions: data export, account deletion and category deletion.
-4. **Shared database.** In production both processes connect with `DATABASE_URL`. In development
-   and tests, Node exposes its embedded PGlite on a local socket so the zero-configuration setup
-   and hermetic test runs are preserved. Details in
-   [ADR 0003](0003-shared-database-in-dev-and-tests.md).
+4. **Shared database.** Both processes connect to the same real Postgres in every environment
+   where the budgets service runs: production, development, end-to-end tests and CI. Details in
+   [ADR 0005](0005-real-postgres-for-the-budgets-service.md), which replaced the earlier idea of
+   sharing the app's embedded PGlite over a socket
+   ([ADR 0003](0003-shared-database-in-dev-and-tests.md)).
 5. **Alert trigger.** Event-driven, no timer: Node notifies the service after transaction writes,
    and the service also evaluates when a budget is created or its limit changes. Both run the same
    idempotent evaluator. Reads never send email. Details in
@@ -55,7 +56,7 @@ the only public entry point.
 ## Consequences
 
 - Two processes to run locally and in CI. `pnpm run dev` and the Playwright config start both.
-- Reviewers need Python tooling (`uv`) in addition to Node.
+- Reviewers need Python tooling (`uv`) and a Postgres (Docker by default) in addition to Node.
 - A budget request makes one extra network hop. The Budgets page shows a degraded state if the
   service is unavailable; the rest of the app is unaffected.
 - The alert email is sent from Python, so the email provider settings are read by both processes.
@@ -63,7 +64,7 @@ the only public entry point.
 
 ## Evidence
 
-A spike confirmed that Python can share the embedded database: with
-`@electric-sql/pglite-socket@0.2.7` (matching the repo's PGlite 0.5.4), eight concurrent `psycopg`
-transactions ran against a PGlite instance while in-process Node queries continued and saw the
-committed rows. Behaviour under the full parallel Playwright suite is still to be confirmed.
+An early spike suggested Python could share the app's embedded PGlite through a socket. Two
+later spikes showed that this is not safe when Node and Python use the database at the same
+time, and that all 151 existing end-to-end tests pass on a real Postgres 16. The findings and
+the resulting decision are in [ADR 0005](0005-real-postgres-for-the-budgets-service.md).
