@@ -116,6 +116,7 @@ Migration `drizzle/0004_*.sql`, generated with `pnpm run db:generate`.
 | Downgrade | A Pro user with more than 3 budgets who moves to Free keeps all of them: they still show, can be edited and removed, and still send alerts. Creating is blocked until the count is below 3 (with five budgets, three must be removed before one can be added) |
 | Cap enforcement | Atomic: lock the user row, count, insert, in one transaction, so parallel requests cannot exceed the cap |
 | Tenancy | Every query filters by user; another user's budget is indistinguishable from "not found" |
+| Eligible categories | Any of the user's categories can be budgeted, including ones like Transfers or income categories; there is no special treatment |
 
 ## Steps
 
@@ -177,7 +178,19 @@ runs outside a transaction, so a failure midway leaves partial state.
 - Every statement scoped to the user; the whole operation in one transaction.
 - Regression test: user B cannot delete user A's category, and nothing of A's changes.
 
-### 6. Schema and compliance (TypeScript)
+### 6. Fix: two more places that are not scoped to the user
+
+Same class of defect as step 5, confirmed in the code.
+
+- `saveReceiptAndLink` (`src/server/receipts.functions.ts`) stores the category id of each receipt
+  item as sent by the client, without checking it belongs to the user. Fix: accept only the
+  user's own category ids; anything else is stored as no category.
+- The dashboard flow chart (`getSpendingSankeyInternal` in `src/server/analytics.server.ts`) looks
+  up parent categories by id without filtering by user. Fix: add the user filter.
+- One regression test each: user B's category id on a receipt item is not stored; the flow chart
+  never returns another user's category name.
+
+### 7. Schema and compliance (TypeScript)
 
 - `src/db/schema.ts`: `budgets`, `budget_alerts`; generated migration.
 - `src/server/compliance.server.ts`: budgets and alerts added to `collectUserExport`,
@@ -190,7 +203,7 @@ runs outside a transaction, so a failure midway leaves partial state.
 - Tests extended: `tests/compliance.test.ts` (seed helper and the "removes every row" list),
   `tests/authorization.test.ts`, `tests/db-migrate.test.ts`.
 
-### 7. Python service core
+### 8. Python service core
 
 New `services/budgets/`: uv, FastAPI, SQLAlchemy Core + psycopg, pydantic-settings, structlog;
 ruff, mypy, pytest.
@@ -218,13 +231,14 @@ ruff, mypy, pytest.
   - downgrade with five budgets: all five are listed with status, a limit can be changed, one can
     be removed, creating is rejected at five, four and three, and allowed at two;
   - a receipt transaction counts by its own category, not by its item categories;
+  - a budget on a Transfers category counts negative transfers like any other spending;
   - two parallel creates at the cap produce exactly one budget;
   - duplicate category rejected;
   - cross-tenant read, update and delete return 404;
   - missing, zero and negative limits rejected;
   - schema contract test.
 
-### 8. Alerts and email (Python)
+### 9. Alerts and email (Python)
 
 - `alerts.py`: `evaluate_user` with the transaction described under "Over-budget email".
 - `email.py`: console, test and resend providers with the same environment variable names as
@@ -244,7 +258,7 @@ ruff, mypy, pytest.
   - parent and child budgets each send their own;
   - the ledger row stores spent and limit at the time of the alert.
 
-### 9. Node integration
+### 10. Node integration
 
 - `src/db/index.ts`: start `PGLiteSocketServer` when `PGLITE_SOCKET_PORT` is set
   (`@electric-sql/pglite-socket@0.2.7`).
@@ -259,7 +273,7 @@ ruff, mypy, pytest.
   `SESSION_SECRET`.
 - Unit tests: token contents and expiry, error mapping, environment validation, entitlements.
 
-### 10. Budgets UI
+### 11. Budgets UI
 
 - `src/routes/_authed/budgets.tsx`, modelled on `categories.tsx`: TanStack Query, add and edit
   dialogs, delete confirmation, loading and empty states.
@@ -279,7 +293,7 @@ ruff, mypy, pytest.
 - `src/components/sidebar.tsx` navigation entry; strings in `messages/en.json`.
 - Billing page: budgets usage line, and budgets mentioned in the Free and Pro descriptions.
 
-### 11. End-to-end tests and tooling
+### 12. End-to-end tests and tooling
 
 - `playwright.config.ts`: `webServer` starts the Python service and the app.
 - `tests/e2e/budgets.spec.ts`:
@@ -306,7 +320,7 @@ ruff, mypy, pytest.
 - `AGENTS.md`, `CLAUDE.md`: self-verification wording and the identity check (see "Agent guidance
   and setup").
 
-### 12. Ship and write-up
+### 13. Ship and write-up
 
 - `services/budgets/Dockerfile`; `docker-compose.yml` with app, budgets service and Postgres.
 - Python job in `.github/workflows/ci.yml`.
@@ -314,12 +328,20 @@ ruff, mypy, pytest.
 - `docs/budgets/notes.md`: design decisions, known limitations, and existing issues found but
   deliberately not fixed (listed below).
 
-### 13. MCP tools
+### 14. MCP tools
 
 Read-only `list_budgets` and `get_budget_status` on the Python service (official `mcp` SDK,
 streamable HTTP), with the same token auth and tenant scoping, tests, and a short section in the
 ADR. Built in the Python service and not on the existing `/mcp` route, which has no
-authentication. In scope, not optional: the schedule allows the full plan. It stays the last
+authentication.
+
+An MCP client has no browser session, so it cannot get the 60-second token Node mints. For the
+demo, a script mints a longer-lived, read-only token for one user. Tenant scoping stays real;
+the token is accepted only by the MCP endpoint and only for reads. This is not production
+authentication: per-user access tokens or OAuth would be a feature of its own, and the write-up
+says so.
+
+In scope, not optional: the schedule allows the full plan. It stays the last
 step so that the ticket itself is complete and green before it starts.
 
 ## Agent guidance and setup
@@ -329,7 +351,7 @@ asks candidates to keep their agent configuration and session history so they ca
 
 What changes, and when:
 
-- **With step 7 (the Python service first exists)** — add a "Budgets service (Python)" section to
+- **With step 8 (the Python service first exists)** — add a "Budgets service (Python)" section to
   both files:
   - where the code lives and how to run it (`uv`, not `pip`);
   - the boundary: budget behaviour goes in Python; Node only proxies, and keeps export, account
@@ -338,11 +360,11 @@ What changes, and when:
   - any new code that writes transactions must call the budget notification;
   - every Python query filters by user;
   - read `docs/adr/` and this plan before changing budgets.
-- **With step 7** — remove the pointer to `todo.md`, a file that does not exist in the repo.
-- **With step 7** — commit a `.claude/` directory with a project settings file that allows the
+- **With step 8** — remove the pointer to `todo.md`, a file that does not exist in the repo.
+- **With step 8** — commit a `.claude/` directory with a project settings file that allows the
   routine commands (`pnpm`, `uv`, `git status`/`diff`/`log`), so the setup is reproducible.
   Machine-local settings stay ignored.
-- **With step 11 (tooling wired)** — update the self-verification section: `pnpm run check` also
+- **With step 12 (tooling wired)** — update the self-verification section: `pnpm run check` also
   runs Python lint, type check and tests. Add a check that the two files are still identical.
 
 Left as they are, and noted in the write-up: the references to an "e2e writing skill" and
@@ -351,28 +373,28 @@ Left as they are, and noted in the write-up: the references to an "e2e writing s
 Session history: the README asks to keep it for the interview, not to commit it. It stays outside
 the repository; the commit history and `docs/` are the in-repo record of the workflow.
 
-## Existing issues found but not fixed
+## Existing issue found but not fixed
 
-Verified in the code; outside this feature's scope and reported in the write-up.
+Verified in the code and reported in the write-up.
 
-- The `/mcp` template route accepts requests without authentication.
-- `saveReceiptAndLink` stores item category ids without checking they belong to the user.
-- The dashboard Sankey looks up parent categories by id without filtering by user.
+- The `/mcp` template route accepts requests without authentication. It is a scaffold leftover
+  that only adds to-do items; whether to remove it or put it behind authentication is a product
+  decision, so it is reported and left alone.
 
 ## Acceptance criteria coverage
 
 | Criterion | Step |
 |---|---|
-| Budgets page in navigation | 10 |
-| Add, change limit, remove | 7, 10 |
-| Limit, spent, left, over-budget state | 7, 10 |
-| Parent includes subcategories | 7 |
-| Only spending counts | 4, 7 |
-| Monthly reset | 7 |
-| One email per budget per month | 8, 9 |
-| Free 3 / Pro unlimited | 7, 10 |
-| Existing functionality intact | every step runs the full check; 3, 4 and 5 fix existing defects |
-| Compliance (export, deletion) | 6 |
+| Budgets page in navigation | 11 |
+| Add, change limit, remove | 8, 11 |
+| Limit, spent, left, over-budget state | 8, 11 |
+| Parent includes subcategories | 8 |
+| Only spending counts | 4, 8 |
+| Monthly reset | 8 |
+| One email per budget per month | 9, 10 |
+| Free 3 / Pro unlimited | 8, 11 |
+| Existing functionality intact | every step runs the full check; 3 to 6 fix existing defects |
+| Compliance (export, deletion) | 7 |
 
 ## Verification
 

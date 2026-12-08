@@ -25,6 +25,7 @@ rules we implement and why, so they are decided once and not rediscovered in cod
 | Receipt items | Only the transaction's own category counts. A receipt filed under Groceries with items in Dairy & Eggs counts toward a Groceries budget and not toward a Dairy & Eggs budget | Splitting by item needs a second spend source and rules for receipts whose items do not add up to the total. The dashboard's top-categories list already counts by transaction category |
 | Deleting a budgeted category | The budget and its alerts are deleted with the category, with or without reassigning its transactions. The delete dialog says so | Moving a limit onto the target category would silently change what the user planned for that category |
 | What the page shows | The current budget month only, with one fixed currency label | The ticket describes "this month"; without limit history an earlier month could only be shown against today's limit |
+| Eligible categories | Any of the user's categories, including ones like Transfers or income categories; no special treatment | The app has no notion of a transfer beyond a category name the user can rename, so a special case would rest on a guess |
 | Rollover | None | Not in the ticket |
 | Currency | Amounts are summed across the user's accounts regardless of currency | Matches the dashboard today; fixing it is a separate product decision |
 | Budget cap | Free: 3 budgets; Pro: unlimited. Only creation is blocked above the cap | From the ticket |
@@ -42,6 +43,8 @@ rules we implement and why, so they are decided once and not rediscovered in cod
 - Budgeting a parent and a child means the same expense appears in both, and each can alert.
 - A budget on a subcategory misses spending that reached the app only as receipt items. The
   dashboard's flow chart does split by item, so the two views can disagree for such a category.
+- A user who budgets a Transfers category will see moving money to savings count as spent and
+  can receive an alert for it.
 - A downgraded user can stay above the cap indefinitely. The cap limits growth, not use.
 - Deleting a category loses its budget even if the user only meant to merge two categories.
 
