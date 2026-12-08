@@ -77,6 +77,23 @@ function buildCategoryTree(categories: CategoryRow[]): CategoryNode[] {
   return roots;
 }
 
+/** True when the category or any sub-category below it, at any depth, has
+ * a budget. Deleting the category removes those budgets too. */
+function subtreeHasBudget(categories: CategoryRow[], rootId: string): boolean {
+  const inSubtree = new Set<string>([rootId]);
+  // Each pass adds one more level; a pass that adds nothing ends the walk.
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const c of categories) {
+      if (c.parent_id && inSubtree.has(c.parent_id) && !inSubtree.has(c.id)) {
+        inSubtree.add(c.id);
+        grew = true;
+      }
+    }
+  }
+  return categories.some((c) => inSubtree.has(c.id) && c.has_budget);
+}
+
 function getTopLevelCategories(categories: CategoryRow[]): CategoryRow[] {
   return categories.filter((c) => c.parent_id === null);
 }
@@ -326,6 +343,7 @@ function DeleteConfirm({
   categoryName,
   transactionCount,
   childCount,
+  removesBudget,
   reassignOptions,
   error,
   onConfirm,
@@ -335,6 +353,8 @@ function DeleteConfirm({
   categoryName: string;
   transactionCount: number;
   childCount: number;
+  /** The category, or one of its sub-categories, has a budget. */
+  removesBudget: boolean;
   reassignOptions: CategoryRow[];
   error: string | null;
   onConfirm: (reassignToCategoryId: string | null) => void;
@@ -363,6 +383,14 @@ function DeleteConfirm({
         {hasChildren && (
           <div className="p-2 rounded-md bg-amber-500/10 text-amber-600 text-xs">
             {m.delete_will_remove_children({ n: childCount })}
+          </div>
+        )}
+        {removesBudget && (
+          <div
+            className="p-2 rounded-md bg-amber-500/10 text-amber-600 text-xs"
+            data-testid="delete-removes-budget"
+          >
+            {m.delete_category_has_budget()}
           </div>
         )}
         {hasTransactions ? (
@@ -679,6 +707,10 @@ function CategoriesPage() {
         }
         childCount={
           categories.find((c) => c.id === deleteConfirmId)?.child_count ?? 0
+        }
+        removesBudget={
+          deleteConfirmId !== null &&
+          subtreeHasBudget(categories, deleteConfirmId)
         }
         reassignOptions={categories.filter((c) => c.id !== deleteConfirmId)}
         error={deleteError}

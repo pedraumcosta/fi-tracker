@@ -152,7 +152,11 @@ function BillingPage() {
               </div>
 
               <p className="text-sm text-muted-foreground mt-3">
-                {isPro ? m.billing_pro_blurb() : m.billing_free_blurb()}
+                {isPro
+                  ? m.billing_pro_blurb()
+                  : m.billing_free_blurb({
+                      budgets: billing.entitlements.maxBudgets ?? 0,
+                    })}
               </p>
 
               {billing.subscriptionStatus === "past_due" && (
@@ -199,6 +203,16 @@ function BillingPage() {
                     : m.billing_accounts_usage({
                         used: billing.usage.accountsUsed,
                         limit: billing.entitlements.maxAccounts,
+                      })}
+                </li>
+                <li data-testid="billing-budgets-usage">
+                  {billing.entitlements.maxBudgets === null
+                    ? m.billing_budgets_unlimited({
+                        used: billing.usage.budgetsUsed,
+                      })
+                    : m.billing_budgets_usage({
+                        used: billing.usage.budgetsUsed,
+                        limit: billing.entitlements.maxBudgets,
                       })}
                 </li>
               </ul>

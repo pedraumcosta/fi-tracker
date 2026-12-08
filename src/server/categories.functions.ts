@@ -88,9 +88,18 @@ export const getCategories = createServerFn({ method: "GET" }).handler(
       }
     }
 
+    // Which categories carry a budget, so the delete dialog can say that the
+    // budget goes too. Read straight from the shared table: no budget rule.
+    const budgeted = await db
+      .select({ category_id: schema.budgets.category_id })
+      .from(schema.budgets)
+      .where(eq(schema.budgets.user_id, userId));
+    const budgetedIds = new Set(budgeted.map((b) => b.category_id));
+
     return rows.map((row) => ({
       ...row,
       child_count: childCountMap.get(row.id) ?? 0,
+      has_budget: budgetedIds.has(row.id),
     }));
   },
 );

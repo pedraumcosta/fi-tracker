@@ -32,13 +32,14 @@ export interface BillingStatus {
   usage: {
     scansUsed: number;
     accountsUsed: number;
+    budgetsUsed: number;
   };
 }
 
 export const getBillingStatus = createServerFn({ method: "GET" }).handler(
   async (): Promise<BillingStatus> => {
     const userId = await requireUserId();
-    const [entitlements, subscription, scansUsed, accountRows] =
+    const [entitlements, subscription, scansUsed, accountRows, budgetRows] =
       await Promise.all([
         getEntitlements(userId),
         getSubscription(userId),
@@ -47,6 +48,10 @@ export const getBillingStatus = createServerFn({ method: "GET" }).handler(
           .select({ count: count() })
           .from(schema.accounts)
           .where(eq(schema.accounts.user_id, userId)),
+        db
+          .select({ count: count() })
+          .from(schema.budgets)
+          .where(eq(schema.budgets.user_id, userId)),
       ]);
 
     return {
@@ -63,6 +68,7 @@ export const getBillingStatus = createServerFn({ method: "GET" }).handler(
       usage: {
         scansUsed,
         accountsUsed: accountRows[0]?.count ?? 0,
+        budgetsUsed: budgetRows[0]?.count ?? 0,
       },
     };
   },
