@@ -36,8 +36,8 @@ the only public entry point.
 4. **Shared database.** In production both processes connect with `DATABASE_URL`. In development
    and tests, Node exposes its embedded PGlite on a local socket so the zero-configuration setup
    and hermetic test runs are preserved.
-5. **Alert trigger.** Node notifies the service after transaction writes; a periodic sweep in the
-   service acts as a safety net. Both run the same idempotent evaluator.
+5. **Alert trigger.** Event-driven, no timer: Node notifies the service after transaction writes, and the
+   service also evaluates on budget changes and on list reads. All run the same idempotent evaluator.
 
 ## Why this shape
 
