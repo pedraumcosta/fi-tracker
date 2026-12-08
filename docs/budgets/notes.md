@@ -100,6 +100,7 @@ Each is its own commit with a test, made before the budgets work because budgets
 | `409931b` | `deleteCategory` did not check the owner: a signed-in user could delete another user's category by id |
 | `a0a9abc` | Receipt item categories and the spending flow chart were not scoped to the user |
 | `3a6887a` | A category end-to-end test failed 2 to 5 times in 15 runs (it matched text in a closing dialog) |
+| after the first CI runs | A rule-deletion end-to-end test (`tests/e2e/import-rules.spec.ts`) failed once in CI and 3 times in 40 local runs: it counted a deleted row before the list had refreshed |
 
 ## Existing issues found and not fixed
 

@@ -228,6 +228,10 @@ test.describe("Categorization rule management", () => {
       await targets.first().getByTestId("delete-rule").click();
       await page.getByTestId("delete-rule-confirm").click();
       await expect(page.getByTestId("delete-rule-dialog")).toBeHidden();
+      // The dialog closes before the rule list is refetched. Wait for the
+      // row to go, or the next pass can count it again and click a row
+      // that is being removed.
+      await expect(targets).toHaveCount(count - 1);
     }
 
     // The previously-imported BIEDRONKA row keeps its Groceries category.
