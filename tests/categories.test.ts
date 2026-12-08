@@ -41,6 +41,21 @@ async function seedUser() {
     total_price_minor: 500,
     category_id: `${u}-child`,
   });
+  // Budgets on the parent, the child and an unrelated category, plus an
+  // alert ledger row for the child.
+  await db.insert(schema.budgets).values([
+    { id: `${u}-b-parent`, user_id: u, category_id: `${u}-parent`, limit_minor: 50000 },
+    { id: `${u}-b-child`, user_id: u, category_id: `${u}-child`, limit_minor: 10000 },
+    { id: `${u}-b-other`, user_id: u, category_id: `${u}-other`, limit_minor: 20000 },
+  ]);
+  await db.insert(schema.budget_alerts).values({
+    id: `${u}-alert`,
+    user_id: u,
+    category_id: `${u}-child`,
+    month: "2026-07",
+    spent_minor: 12000,
+    limit_minor: 10000,
+  });
   return u;
 }
 
@@ -61,7 +76,17 @@ async function snapshot(u: string) {
     .select({ category_id: schema.receipt_items.category_id })
     .from(schema.receipt_items)
     .where(eq(schema.receipt_items.id, `${u}-item`));
+  const budgets = await db
+    .select({ id: schema.budgets.id })
+    .from(schema.budgets)
+    .where(eq(schema.budgets.user_id, u));
+  const alerts = await db
+    .select({ id: schema.budget_alerts.id })
+    .from(schema.budget_alerts)
+    .where(eq(schema.budget_alerts.user_id, u));
   return {
+    budgets: budgets.map((b) => b.id).sort(),
+    alerts: alerts.length,
     categories: categories.map((c) => c.id).sort(),
     txnCategory: txn.category_id,
     rules: rules.length,
@@ -112,6 +137,9 @@ describe("deleteCategoryForUser", () => {
     });
 
     expect(await snapshot(a)).toEqual({
+      // Budgets on the deleted categories go with them; the unrelated one stays.
+      budgets: [`${a}-b-other`],
+      alerts: 0,
       categories: [`${a}-other`],
       txnCategory: null,
       rules: 0,
@@ -126,7 +154,12 @@ describe("deleteCategoryForUser", () => {
       await deleteCategoryForUser(a, `${a}-parent`, `${a}-other`),
     ).toEqual({ success: true });
 
-    expect((await snapshot(a)).txnCategory).toBe(`${a}-other`);
+    const after = await snapshot(a);
+    expect(after.txnCategory).toBe(`${a}-other`);
+    // The limit is not moved onto the target: its own budget is unchanged
+    // and the deleted categories' budgets are gone.
+    expect(after.budgets).toEqual([`${a}-b-other`]);
+    expect(after.alerts).toBe(0);
   });
 
   it("refuses to reassign to the category being deleted or one of its descendants", async () => {

@@ -36,6 +36,13 @@
       "when": 1796747045045,
       "tag": "0004_receipt_transactions_as_expenses",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796748420724,
+      "tag": "0005_budgets",
+      "breakpoints": true
     }
   ]
 }

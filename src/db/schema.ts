@@ -9,7 +9,10 @@ import {
   doublePrecision,
   serial,
   index,
+  uniqueIndex,
+  check,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const auth_token_type = pgEnum("auth_token_type", [
   "verify_email",
@@ -275,6 +278,70 @@ export const stripe_events = pgTable("stripe_events", {
     .notNull()
     .defaultNow(),
 });
+
+// A budget is a standing monthly limit on one of the user's categories
+// (see GLOSSARY.md and docs/adr/0004-budget-semantics.md). Nothing is stored
+// per month: "spent" is computed from the month's transactions at read time.
+// Behaviour lives in the Python budgets service; this app only owns the
+// schema and the data plumbing (export, account deletion, category deletion).
+export const budgets = pgTable(
+  "budgets",
+  {
+    id: text("id").primaryKey(),
+    user_id: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    category_id: text("category_id")
+      .notNull()
+      .references(() => categories.id),
+    // Integer minor units (grosze/cents), always greater than zero.
+    limit_minor: integer("limit_minor").notNull(),
+    created_at: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    updated_at: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    // At most one budget per category per user.
+    uniqueIndex("budgets_user_category_idx").on(t.user_id, t.category_id),
+    check("budgets_limit_positive", sql`${t.limit_minor} > 0`),
+  ],
+);
+
+// The idempotency ledger for over-budget emails: one row per user, category
+// and budget month ("YYYY-MM", UTC). Inserted with ON CONFLICT DO NOTHING in
+// the same transaction that sends the email, so at most one alert goes out
+// per budget per month (docs/adr/0002-over-budget-alert-delivery.md). Keyed
+// by category rather than budget id so deleting and re-creating a budget in
+// the same month cannot send a second email.
+export const budget_alerts = pgTable(
+  "budget_alerts",
+  {
+    id: text("id").primaryKey(),
+    user_id: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    category_id: text("category_id")
+      .notNull()
+      .references(() => categories.id),
+    month: text("month").notNull(),
+    // Values at the time the alert was sent, for audit.
+    spent_minor: integer("spent_minor").notNull(),
+    limit_minor: integer("limit_minor").notNull(),
+    sent_at: timestamp("sent_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("budget_alerts_user_category_month_idx").on(
+      t.user_id,
+      t.category_id,
+      t.month,
+    ),
+  ],
+);
 
 export const todos = pgTable("todos", {
   id: serial("id").primaryKey(),

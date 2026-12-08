@@ -12,7 +12,9 @@ export type DeleteCategoryResult = { success: true } | { error: string };
 /**
  * Delete one of `userId`'s categories together with all of its descendants.
  * Transactions in the deleted categories are moved to `reassignToCategoryId`
- * when given, otherwise left uncategorized.
+ * when given, otherwise left uncategorized. Budgets on the deleted categories
+ * (and their alert ledger rows) are deleted too, with or without
+ * reassignment: a limit is never moved onto another category.
  *
  * Ownership is checked before anything is touched: a category that belongs
  * to another user is indistinguishable from one that does not exist. Every
@@ -105,6 +107,23 @@ export async function deleteCategoryForUser(
         and(
           inArray(schema.categorization_rules.category_id, idsToDelete),
           eq(schema.categorization_rules.user_id, userId),
+        ),
+      );
+
+    await tx
+      .delete(schema.budget_alerts)
+      .where(
+        and(
+          inArray(schema.budget_alerts.category_id, idsToDelete),
+          eq(schema.budget_alerts.user_id, userId),
+        ),
+      );
+    await tx
+      .delete(schema.budgets)
+      .where(
+        and(
+          inArray(schema.budgets.category_id, idsToDelete),
+          eq(schema.budgets.user_id, userId),
         ),
       );
 
