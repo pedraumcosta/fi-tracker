@@ -1,7 +1,7 @@
 # Plan: monthly category budgets
 
-**Status: draft, under discussion.** Steps 1 and 2 are done; everything from step 3 on may still
-change. Background and sources are in [research.md](research.md). Decisions are recorded in
+**Status: reviewed.** Steps 1 and 2 are done. The design questions raised in review are answered
+and recorded here, in the ADRs and in `GLOSSARY.md`; implementation starts at step 3. Background and sources are in [research.md](research.md). Decisions are recorded in
 `docs/adr/`:
 
 - [0001](../adr/0001-python-budgets-service.md) Python budgets service behind the Node app
@@ -120,7 +120,12 @@ Migration `drizzle/0004_*.sql`, generated with `pnpm run db:generate`.
 
 ## Steps
 
-Each step is one commit, confirmed before it is made. Every step ends with `pnpm run check`.
+Each step is one commit. Working protocol for every step:
+
+1. implement the step;
+2. run `pnpm run check`;
+3. stop and present what changed, the check result and the proposed commit message;
+4. commit, and start the next step, only after the go-ahead.
 
 ### 1. Baseline import — done (`750f22a`)
 
@@ -205,8 +210,9 @@ Same class of defect as step 5, confirmed in the code.
 
 ### 8. Python service core
 
-New `services/budgets/`: uv, FastAPI, SQLAlchemy Core + psycopg, pydantic-settings, structlog;
-ruff, mypy, pytest.
+New `services/budgets/`: Python 3.12 managed with uv; FastAPI; SQLAlchemy Core (query builder, no
+ORM models) with psycopg 3; pydantic-settings; structlog; ruff, mypy in strict mode, pytest.
+Core instead of the ORM keeps the recursive rollup and the ledger insert as plain, visible SQL.
 
 - `auth.py`: verifies the short-lived token; rejects missing, expired or wrongly signed tokens.
 - `repo.py`: tenant-scoped queries. One query for the user's categories, one for this month's
@@ -424,6 +430,9 @@ Verified in the code and reported in the write-up.
 - **Alert email text is English only** and lives in the Python service. This departs from the
   repo rule that user-facing text goes through Paraglide; accepted because the app ships one
   language and the send must happen inside the Python transaction (ADR 0002).
+- **Tracing stops at request-id correlation.** One request id flows from the browser request
+  through Node into Python and appears in both structured log lines. OpenTelemetry is not built:
+  it needs a collector and a viewer to be worth showing. Named as the next step in the write-up.
 - **Email verification does not trigger an alert.** A user who verifies their address while a
   budget is over gets the alert at their next transaction or budget change that month.
 
