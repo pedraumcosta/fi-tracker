@@ -13,6 +13,7 @@ import {
 
 describe("analytics server functions", () => {
   const userId = "analytics-test-user";
+  const otherUserId = "analytics-other-user";
 
   const insertAccount = (id: string, name: string) =>
     db.insert(schema.accounts).values({ id, user_id: userId, name });
@@ -73,6 +74,7 @@ describe("analytics server functions", () => {
     await db.delete(schema.categories);
     await db.delete(schema.accounts);
     await db.delete(schema.users).where(eq(schema.users.id, userId));
+    await db.delete(schema.users).where(eq(schema.users.id, otherUserId));
   });
 
   beforeEach(async () => {
@@ -81,6 +83,39 @@ describe("analytics server functions", () => {
       username: "analytics-test",
       password_hash: "x",
     });
+  });
+
+  // --- Tenant isolation ---
+
+  it("getSpendingSankeyInternal never returns another user's category", async () => {
+    // Another user's categories, with names we can recognise in the output.
+    await db.insert(schema.users).values({
+      id: otherUserId,
+      username: "analytics-other",
+      password_hash: "x",
+    });
+    await db.insert(schema.categories).values([
+      { id: "other-parent", user_id: otherUserId, name: "OTHER_USER_PARENT" },
+      { id: "other-item-cat", user_id: otherUserId, name: "OTHER_USER_ITEM" },
+    ]);
+
+    await insertAccount("acc-iso", "Wallet");
+    // Bad data of the kind the unscoped writes used to allow: this user's
+    // category hangs under the other user's category, and one of this
+    // user's receipt items points at the other user's category.
+    await insertCategory("cat-iso", "Groceries", "#4CAF50", "other-parent");
+    await insertTransaction("txn-iso", "acc-iso", "2025-01-15", -10000, "Shop", "cat-iso");
+    await insertReceipt("rcpt-iso", "txn-iso");
+    await insertReceiptItem("ri-iso", "rcpt-iso", "Milk", 10000, "other-item-cat");
+
+    const result = await getSpendingSankeyInternal(userId, {});
+
+    const names = result.nodes.map((n) => n.name);
+    expect(names).not.toContain("OTHER_USER_PARENT");
+    expect(names).not.toContain("OTHER_USER_ITEM");
+    // The user's own spending is still shown.
+    expect(names).toContain("Wallet");
+    expect(names).toContain("Groceries");
   });
 
   // --- Basic functionality tests ---

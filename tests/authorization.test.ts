@@ -3,6 +3,7 @@ import { db, schema } from "#/db";
 import { normalizeStorageKey } from "#/server/storage";
 import {
   OWNED_TABLES,
+  ownedCategoryIds,
   ownedEntityExists,
   type OwnedEntity,
 } from "#/server/ownership.server";
@@ -85,6 +86,28 @@ describe("cross-tenant authorization", () => {
         .soft(await ownedEntityExists(entity, userB, "no-such-id"), entity)
         .toBe(false);
     }
+  });
+});
+
+describe("ownedCategoryIds", () => {
+  it("keeps the user's own category ids and drops everything else", async () => {
+    const owned = await ownedCategoryIds(userA, [
+      ids.category,
+      ids.category, // duplicates are fine
+      "no-such-id",
+      null,
+      undefined,
+      "",
+    ]);
+    expect([...owned]).toEqual([ids.category]);
+  });
+
+  it("another user's category id is not owned", async () => {
+    expect((await ownedCategoryIds(userB, [ids.category])).size).toBe(0);
+  });
+
+  it("an empty list needs no query and returns nothing", async () => {
+    expect((await ownedCategoryIds(userA, [])).size).toBe(0);
   });
 });
 

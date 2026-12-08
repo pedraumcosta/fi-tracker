@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { eq, and, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "#/db";
+import { ownedCategoryIds } from "#/server/ownership.server";
 import { isEmailVerified, requireUserId } from "#/server/session";
 import { extractReceiptItems, type ReceiptExtraction } from "#/server/ai";
 import {
@@ -294,6 +295,15 @@ export const updateReceiptItems = createServerFn({ method: "POST" })
       .delete(schema.receipt_items)
       .where(eq(schema.receipt_items.receipt_id, data.receiptId));
 
+    // Item category ids come from the client: keep only the user's own.
+    // Anything else (another user's category, unknown id) is stored as none.
+    const ownedCategories = await ownedCategoryIds(
+      userId,
+      data.items.map((item) => item.category_id),
+    );
+    const ownCategory = (id: string | null | undefined) =>
+      id && ownedCategories.has(id) ? id : null;
+
     // Insert updated items
     const insertedItems: Array<{
       id: string;
@@ -314,7 +324,7 @@ export const updateReceiptItems = createServerFn({ method: "POST" })
         quantity: item.quantity ?? 1,
         unit_price_minor: item.unit_price_minor,
         total_price_minor: item.total_price_minor,
-        category_id: item.category_id || null,
+        category_id: ownCategory(item.category_id),
       });
       insertedItems.push({
         id,
@@ -323,7 +333,7 @@ export const updateReceiptItems = createServerFn({ method: "POST" })
         quantity: item.quantity ?? 1,
         unit_price_minor: item.unit_price_minor,
         total_price_minor: item.total_price_minor,
-        category_id: item.category_id || null,
+        category_id: ownCategory(item.category_id),
       });
     }
 
@@ -436,9 +446,19 @@ export const saveReceiptAndLink = createServerFn({ method: "POST" })
       category_id: string | null;
     }> = [];
 
+    // Item category ids come from the client: keep only the user's own.
+    const ownedCategories = await ownedCategoryIds(
+      userId,
+      data.items.map((item) => item.category_id),
+    );
+
     for (const item of data.items) {
       const itemId = crypto.randomUUID();
-      const categoryId = item.category_id || parentId || null;
+      const ownItemCategory =
+        item.category_id && ownedCategories.has(item.category_id)
+          ? item.category_id
+          : null;
+      const categoryId = ownItemCategory || parentId || null;
       await db.insert(schema.receipt_items).values({
         id: itemId,
         receipt_id: receiptId,

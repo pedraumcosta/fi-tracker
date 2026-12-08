@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "#/db";
 
 //
@@ -34,4 +34,27 @@ export async function ownedEntityExists(
     .where(and(eq(table.id, id), eq(table.user_id, userId)))
     .limit(1);
   return rows.length > 0;
+}
+
+/**
+ * The subset of `categoryIds` that belong to `userId`. Used wherever a
+ * client sends category ids in bulk (e.g. receipt items): ids of another
+ * user's categories, or ids that do not exist, are simply not in the result.
+ */
+export async function ownedCategoryIds(
+  userId: string,
+  categoryIds: Array<string | null | undefined>,
+): Promise<Set<string>> {
+  const ids = [...new Set(categoryIds.filter((id): id is string => !!id))];
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: schema.categories.id })
+    .from(schema.categories)
+    .where(
+      and(
+        inArray(schema.categories.id, ids),
+        eq(schema.categories.user_id, userId),
+      ),
+    );
+  return new Set(rows.map((r) => r.id));
 }

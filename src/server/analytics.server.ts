@@ -191,7 +191,10 @@ export async function getSpendingSankeyInternal(
     )
     .leftJoin(
       schema.categories,
-      eq(schema.transactions.category_id, schema.categories.id),
+      and(
+        eq(schema.transactions.category_id, schema.categories.id),
+        eq(schema.categories.user_id, userId),
+      ),
     )
     .where(
       and(
@@ -209,7 +212,12 @@ export async function getSpendingSankeyInternal(
           transactionId: schema.receipts.transaction_id,
         })
         .from(schema.receipts)
-        .where(inArray(schema.receipts.transaction_id, transactionIds))
+        .where(
+          and(
+            inArray(schema.receipts.transaction_id, transactionIds),
+            eq(schema.receipts.user_id, userId),
+          ),
+        )
     : [];
 
   // 4. Get receipt items for these receipts
@@ -226,9 +234,14 @@ export async function getSpendingSankeyInternal(
           itemParentId: schema.categories.parent_id,
         })
         .from(schema.receipt_items)
+        // Join only the user's own categories: an item pointing at someone
+        // else's category must not surface that category's name.
         .leftJoin(
           schema.categories,
-          eq(schema.receipt_items.category_id, schema.categories.id),
+          and(
+            eq(schema.receipt_items.category_id, schema.categories.id),
+            eq(schema.categories.user_id, userId),
+          ),
         )
         .where(inArray(schema.receipt_items.receipt_id, receiptIds))) as ReceiptItemRow[]
     : [];
@@ -286,7 +299,12 @@ export async function getSpendingSankeyInternal(
         parentId: schema.categories.parent_id,
       })
       .from(schema.categories)
-      .where(inArray(schema.categories.id, Array.from(allParentIds)));
+      .where(
+        and(
+          inArray(schema.categories.id, Array.from(allParentIds)),
+          eq(schema.categories.user_id, userId),
+        ),
+      );
     for (const pc of parentCategories) {
       if (!categoryInfo.has(pc.id)) {
         categoryInfo.set(pc.id, {
