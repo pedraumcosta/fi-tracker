@@ -300,6 +300,8 @@ ruff, mypy, pytest.
   - a scanned receipt counts toward a budget.
 - `tests/e2e/sidebar.spec.ts`: Budgets entry.
 - `package.json`: `dev` runs both processes; `check` also runs ruff, mypy and pytest.
+- Python is a hard requirement: if `uv` is missing, `dev` and `check` stop with a one-line
+  message naming the install command. The app is never started without the budgets service.
 - `README.md`: Python requirements and commands.
 - `AGENTS.md`, `CLAUDE.md`: self-verification wording and the identity check (see "Agent guidance
   and setup").
@@ -312,12 +314,13 @@ ruff, mypy, pytest.
 - `docs/budgets/notes.md`: design decisions, known limitations, and existing issues found but
   deliberately not fixed (listed below).
 
-### 13. Stretch: MCP tools
+### 13. MCP tools
 
 Read-only `list_budgets` and `get_budget_status` on the Python service (official `mcp` SDK,
 streamable HTTP), with the same token auth and tenant scoping, tests, and a short section in the
 ADR. Built in the Python service and not on the existing `/mcp` route, which has no
-authentication. Built only after steps 1–12 are green.
+authentication. In scope, not optional: the schedule allows the full plan. It stays the last
+step so that the ticket itself is complete and green before it starts.
 
 ## Agent guidance and setup
 
