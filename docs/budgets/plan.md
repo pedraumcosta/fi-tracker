@@ -141,7 +141,7 @@ Unmodified copy of the take-home.
 `docs/budgets/research.md`, this plan, `docs/adr/0001-python-budgets-service.md`; `.claude/` no
 longer ignored so the agent setup can be shown.
 
-### 3. Fix: transaction dates are shown a day early west of UTC
+### 3. Fix: transaction dates are shown a day early west of UTC — done (`253b7d3`)
 
 Found by the baseline run. On the untouched copy, 149 of 150 end-to-end tests pass on a machine
 set to UTC−3; `tests/e2e/transactions-list.spec.ts` ("table displays transactions with correct
@@ -159,7 +159,7 @@ CI, which is why it went unnoticed.
   (`timezoneId`) so the suite catches this class of bug on any machine.
 - First of the fixes because every later step relies on `pnpm run check` being green locally.
 
-### 4. Fix: receipt-scanned transactions are stored as income
+### 4. Fix: receipt-scanned transactions are stored as income — done (`c0bf205`)
 
 Confirmed by reading the code. `saveReceiptAndLink` in `src/server/receipts.functions.ts` inserts
 the new transaction with `amount_minor: data.totalMinor`, a positive number, while the same screen
@@ -177,7 +177,7 @@ dashboard and would never count toward a budget.
 - Tests: a receipt saved as a new transaction is an expense; the migration flips a positive
   receipt row and leaves manual, imported and already-negative rows untouched.
 
-### 5. Fix: deleting a category is not scoped to its owner
+### 5. Fix: deleting a category is not scoped to its owner — done (`409931b`)
 
 Confirmed by reading the code. In `deleteCategory` (`src/server/categories.functions.ts`) the
 final deletes of categories and categorization rules, and the reset of receipt items, are not
@@ -188,7 +188,7 @@ runs outside a transaction, so a failure midway leaves partial state.
 - Every statement scoped to the user; the whole operation in one transaction.
 - Regression test: user B cannot delete user A's category, and nothing of A's changes.
 
-### 6. Fix: two more places that are not scoped to the user
+### 6. Fix: two more places that are not scoped to the user — done (`a0a9abc`, flaky test fix `3a6887a`)
 
 Same class of defect as step 5, confirmed in the code.
 
@@ -200,7 +200,7 @@ Same class of defect as step 5, confirmed in the code.
 - One regression test each: user B's category id on a receipt item is not stored; the flow chart
   never returns another user's category name.
 
-### 7. Schema and compliance (TypeScript)
+### 7. Schema and compliance (TypeScript) — done (`0ae8644`)
 
 - `src/db/schema.ts`: `budgets`, `budget_alerts`; generated migration.
 - `src/server/compliance.server.ts`: budgets and alerts added to `collectUserExport`,
@@ -213,7 +213,7 @@ Same class of defect as step 5, confirmed in the code.
 - Tests extended: `tests/compliance.test.ts` (seed helper and the "removes every row" list),
   `tests/authorization.test.ts`, `tests/db-migrate.test.ts`.
 
-### 8. Python service core
+### 8. Python service core — done (`05e6ba2`)
 
 New `services/budgets/`: Python 3.12 managed with uv; FastAPI; SQLAlchemy Core (query builder, no
 ORM models) with psycopg 3; pydantic-settings; structlog; ruff, mypy in strict mode, pytest.
@@ -253,7 +253,7 @@ Core instead of the ORM keeps the recursive rollup and the ledger insert as plai
   - missing, zero and negative limits rejected;
   - schema contract test.
 
-### 9. Alerts and email (Python)
+### 9. Alerts and email (Python) — done (`d1191e8`)
 
 - `alerts.py`: `evaluate_user` with the transaction described under "Over-budget email".
 - `email.py`: console, test and resend providers with the same environment variable names as
@@ -273,7 +273,7 @@ Core instead of the ORM keeps the recursive rollup and the ledger insert as plai
   - parent and child budgets each send their own;
   - the ledger row stores spent and limit at the time of the alert.
 
-### 10. Node integration
+### 10. Node integration — done (`aca1dda`)
 
 - `src/db/index.ts`: in test mode, use `TEST_DATABASE_URL` when it is set; otherwise in-memory
   PGlite as before. Test mode still never reads `DATABASE_URL`. Unit test for the selection.
@@ -288,7 +288,7 @@ Core instead of the ORM keeps the recursive rollup and the ledger insert as plai
   `SESSION_SECRET`.
 - Unit tests: token contents and expiry, error mapping, environment validation, entitlements.
 
-### 11. Budgets UI
+### 11. Budgets UI — done (`a13fa92`)
 
 - `src/routes/_authed/budgets.tsx`, modelled on `categories.tsx`: TanStack Query, add and edit
   dialogs, delete confirmation, loading and empty states.
@@ -308,7 +308,7 @@ Core instead of the ORM keeps the recursive rollup and the ledger insert as plai
 - `src/components/sidebar.tsx` navigation entry; strings in `messages/en.json`.
 - Billing page: budgets usage line, and budgets mentioned in the Free and Pro descriptions.
 
-### 12. End-to-end tests and tooling
+### 12. End-to-end tests and tooling — done (`8466aee`)
 
 - `playwright.config.ts`: `webServer` runs a start script that creates a fresh database, starts
   the Python service and the app against it, and drops the database when the run ends.
@@ -339,7 +339,7 @@ Core instead of the ORM keeps the recursive rollup and the ledger insert as plai
 - `AGENTS.md`, `CLAUDE.md`: self-verification wording and the identity check (see "Agent guidance
   and setup").
 
-### 13. Ship and write-up
+### 13. Ship and write-up — done (`705772d`)
 
 - `services/budgets/Dockerfile`; `docker-compose.yml` with app, budgets service and Postgres.
 - Python job in `.github/workflows/ci.yml`.
@@ -347,7 +347,7 @@ Core instead of the ORM keeps the recursive rollup and the ledger insert as plai
 - `docs/budgets/notes.md`: design decisions, known limitations, and existing issues found but
   deliberately not fixed (listed below).
 
-### 14. MCP tools
+### 14. MCP tools — done (`445112c`)
 
 Read-only `list_budgets` and `get_budget_status` on the Python service (official `mcp` SDK,
 streamable HTTP), with the same token auth and tenant scoping, tests, and a short section in the
@@ -452,8 +452,8 @@ Verified in the code and reported in the write-up.
 ## Open points
 
 - Sharing the embedded database over a socket was tested and rejected (ADR 0005). On real
-  Postgres the existing end-to-end suite has passed once; repeated runs, the per-run database
-  script and the budgets service itself are still to be verified as they are built.
+  Postgres the full check, with the per-run database script and the budgets service, passed
+  three times in a row (step 12). Closed.
 - Baseline on the untouched copy: typecheck, lint and 199 unit tests pass; end-to-end is 149 of
   150, with the one failure explained and fixed in step 3.
 - The Playwright browser installer hangs while unpacking on this machine (Node 26; the repo

@@ -309,6 +309,7 @@ test.describe("Budgets", () => {
     signedInUser,
   }) => {
     await openBudgets(page);
+    await expect(page.getByTestId("budgets-verify-notice")).toBeHidden();
     await addBudget(page, "Shopping", "100");
 
     await addTransaction(page, { description: "Shoes", amount: "80", category: "Shopping" });
@@ -330,6 +331,23 @@ test.describe("Budgets", () => {
       "Over budget by 85.00 PLN",
     );
     expect(await alertEmails(page, signedInUser.username)).toHaveLength(1);
+  });
+
+  test("an unverified user is told no email will come, and none is sent", async ({ page }) => {
+    const res = await page.request.post("/test-create-user?seed=defaults&verified=false");
+    expect(res.ok()).toBe(true);
+    const { username } = (await res.json()) as { username: string };
+
+    await openBudgets(page);
+    await expect(page.getByTestId("budgets-verify-notice")).toHaveText(
+      "You will not get an email when you go over a budget until you verify your email address.",
+    );
+
+    await addBudget(page, "Shopping", "100");
+    await addTransaction(page, { description: "Coat", amount: "150", category: "Shopping" });
+    await openBudgets(page);
+    await expect(budgetRow(page, "Shopping")).toHaveAttribute("data-state", "over");
+    expect(await alertEmails(page, username)).toHaveLength(0);
   });
 
   test("lowering a limit below what is spent sends the email", async ({

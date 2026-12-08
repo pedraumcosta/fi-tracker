@@ -437,6 +437,7 @@
   "budgets_unavailable_title": "Budgets are temporarily unavailable",
   "budgets_unavailable_body": "We could not load your budgets. Nothing is lost; please try again in a moment.",
   "budgets_retry": "Try again",
+  "budgets_verify_notice": "You will not get an email when you go over a budget until you verify your email address.",
   "budgets_error_category_required": "Choose a category.",
   "budgets_error_limit_invalid": "Enter a limit greater than zero, for example 500.00.",
   "budgets_error_limit_too_large": "That limit is too large.",

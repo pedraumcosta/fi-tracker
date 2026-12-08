@@ -55,7 +55,8 @@ summary to read first.
   is saved, the transaction is saved and the alert check is skipped. The email is sent at the
   user's next change that month. This is the cost of having no timer.
 - **Verifying an email address does not send a pending alert.** It goes out at the next
-  transaction or budget change that month.
+  transaction or budget change that month. Until then the Budgets page tells an unverified user
+  that no email will come.
 - **The alert email is English only** and its text lives in the Python service, not in
   Paraglide. The send must happen inside the Python transaction.
 - **Tracing is request-id correlation.** One id appears in the Node and the Python log line for

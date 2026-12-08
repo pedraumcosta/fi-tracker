@@ -17,15 +17,15 @@ pnpm run dev                 # Node app on :3000, budgets service on :8787
 Keep the terminal that runs `pnpm run dev` visible. Both processes log there, and development
 email is printed there instead of being sent.
 
-A new user has no categories and no accounts, so prepare these once (or do it live, it takes a
-minute):
+A new user has no categories and no accounts, so prepare these once:
 
-1. Open `http://127.0.0.1:3000` and create the account. Use an email you can read in the terminal.
+1. Open `http://127.0.0.1:3000` and create the account.
 2. **Verify the email**: copy the `verify-email` link from the terminal and open it. Budget alert
-   emails go only to verified addresses.
-3. Accounts: add `Main`.
-4. Categories: add `Groceries`, then `Alcohol` with parent `Groceries`, then `Transport`,
-   `Health` and `Fun`.
+   emails go only to verified addresses. (Before you do, the Budgets page shows a notice saying
+   that no email will come; worth showing.)
+3. Run `pnpm run demo:seed --email YOUR_EMAIL`. It adds the account `Main` and the categories
+   `Groceries`, `Groceries › Alcohol`, `Transport`, `Health` and `Fun`. Or add them by hand in
+   Accounts and Categories.
 
 To start again from nothing: stop the dev server, run
 `docker compose exec db psql -U postgres -c 'DROP DATABASE finance' -c 'CREATE DATABASE finance'`,
@@ -109,7 +109,7 @@ pnpm run check
 ```
 
 Typecheck, lint and 239 unit tests for the Node app; ruff, strict mypy and 169 tests for the
-Python service; 166 end-to-end tests, 15 of them for budgets, run against the built app and the
+Python service; 167 end-to-end tests, 16 of them for budgets, run against the built app and the
 budgets service on a database created for the run.
 
 ## The same thing in containers

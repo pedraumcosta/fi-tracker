@@ -21,6 +21,7 @@
     "typecheck": "pnpm run i18n:compile && tsgo --noEmit",
     "check": "node scripts/preflight.mjs && node scripts/check-agent-docs.mjs && pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run check:py && pnpm run test:e2e",
     "check:py": "cd services/budgets && uv run --frozen ruff check . && uv run --frozen ruff format --check . && uv run --frozen mypy && uv run --frozen pytest",
+    "demo:seed": "node scripts/demo-seed.mjs",
     "mcp:token": "uv run --project services/budgets --frozen python -m budgets_service.mcp_token",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",

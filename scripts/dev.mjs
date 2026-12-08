@@ -29,7 +29,7 @@ const children = [
   spawn(
     "uv",
     [
-      "run", "--project", "services/budgets",
+      "run", "--project", "services/budgets", "--frozen",
       "uvicorn", "budgets_service.main:app",
       "--host", "127.0.0.1", "--port", budgetsPort,
       "--reload", "--reload-dir", "services/budgets/src",

@@ -351,6 +351,7 @@ function BudgetForm({
 // --- Main page ---
 
 function BudgetsPage() {
+  const { user } = Route.useRouteContext();
   const queryClient = useQueryClient();
   const getBudgetsFn = useServerFn(getBudgets);
   const createBudgetFn = useServerFn(createBudget);
@@ -541,6 +542,17 @@ function BudgetsPage() {
                   {m.budgets_upgrade_link()}
                 </Link>
               </div>
+            )}
+
+            {/* Over-budget emails go only to a verified address (docs/adr/0002).
+                Say so here, or an unverified user silently gets none. */}
+            {user && !user.emailVerified && (
+              <p
+                className="p-3 rounded-md bg-muted text-sm text-muted-foreground"
+                data-testid="budgets-verify-notice"
+              >
+                {m.budgets_verify_notice()}
+              </p>
             )}
 
             {categories.length === 0 ? (
