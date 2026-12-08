@@ -1,28 +1,44 @@
 # Finance Tracker — take-home task
 
-A personal finance tracker built with TanStack Start, Drizzle (Postgres via
-embedded PGlite), TanStack Query, Tailwind/shadcn UI and Paraglide i18n.
+A personal finance tracker built with TanStack Start, Drizzle (Postgres),
+TanStack Query, Tailwind/shadcn UI and Paraglide i18n, with a Python
+(FastAPI) service for monthly category budgets.
 
 **Your task is in [TASK.md](TASK.md).**
 
 ## Getting started
 
-Requirements: Node.js 22+ and pnpm 10 (`corepack enable` will pick up the
-pinned version). Use `pnpm`, not `npm`.
+Requirements:
+
+- Node.js 22+ and pnpm 10 (`corepack enable` will pick up the pinned
+  version). Use `pnpm`, not `npm`.
+- [`uv`](https://docs.astral.sh/uv/) for the Python budgets service
+  (`curl -LsSf https://astral.sh/uv/install.sh | sh`). It installs Python
+  3.12 and the dependencies on first run.
+- Docker, for a local Postgres 16 — or any Postgres you already have.
 
 ```bash
 pnpm install
 pnpm exec playwright install chromium   # for E2E tests
+docker compose up -d db                 # Postgres on 127.0.0.1:54329
 pnpm run dev                            # http://127.0.0.1:3000
 ```
 
-No `.env` is needed for local development: the database is an embedded
-PGlite instance under `./data/pg`. See `.env.example` for optional settings
-(set `AI_FAKE=1` if you don't want to configure an AI provider).
+`pnpm run dev` starts two processes: the Node app and the Python budgets
+service (`services/budgets`, on port 8787). Both use the Postgres from
+`docker-compose.yml`. No `.env` is needed for that default; to use another
+Postgres set `DATABASE_URL`. See `.env.example` for optional settings (set
+`AI_FAKE=1` if you don't want to configure an AI provider). If `uv` or
+Postgres is missing, `dev` and `check` stop with a one-line message that
+names the fix.
 
-`pnpm run check` runs typecheck, lint, unit tests and E2E tests together.
+`pnpm run check` runs everything together: typecheck, lint and unit tests
+for the Node app; lint, type check and tests for the Python service; and
+the E2E tests, which run the built app and the budgets service against a
+database created for the run and dropped afterwards.
 Project conventions are documented in [CLAUDE.md](CLAUDE.md) (identical to
-[AGENTS.md](AGENTS.md)).
+[AGENTS.md](AGENTS.md)). The design of the budgets feature is in
+[docs/budgets/plan.md](docs/budgets/plan.md) and [docs/adr/](docs/adr/).
 
 ## How we'd like you to work
 

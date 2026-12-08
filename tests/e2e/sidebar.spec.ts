@@ -19,6 +19,12 @@ test.describe("Sidebar Navigation", () => {
       page.getByRole("heading", { name: "Categories", exact: true }),
     ).toBeVisible();
 
+    await page.getByRole("link", { name: "Budgets" }).click();
+    await expect(page).toHaveURL("/budgets");
+    await expect(
+      page.getByRole("heading", { name: "Budgets", exact: true }),
+    ).toBeVisible();
+
     await page.getByRole("link", { name: "Dashboard" }).click();
     await expect(page).toHaveURL("/dashboard");
     await expect(

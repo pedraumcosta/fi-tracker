@@ -124,11 +124,15 @@ the existing app depends on.
   database during the run, confirming the tests really used it.
 - Production already runs the same Node code on Postgres through the same driver.
 
-Not yet verified, and to be confirmed as the steps are built:
+Confirmed as the steps were built (these were open when the decision was made):
 
-- the budgets service's own behaviour on Postgres (it does not exist yet);
-- repeated end-to-end runs for stability on Postgres (one run so far);
-- the per-run database creation and clean-up.
+- the budgets service's own behaviour on Postgres: its tests, including the concurrent budget
+  cap and the concurrent alert evaluation, run against Postgres 16;
+- stability of the end-to-end suite on Postgres: three consecutive full runs of all 166 tests
+  passed, and the budgets tests passed five times each in one run;
+- the per-run database: `scripts/e2e-server.mjs` creates it, drops it on shutdown, and removes
+  any left by an interrupted run at the next start. No database was left behind after the runs
+  above.
 
 ## Consequences
 

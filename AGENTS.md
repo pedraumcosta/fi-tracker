@@ -4,13 +4,16 @@ This repo is using `pnpm` for dependency control. Do not use `npm` for any comma
 
 ## Self-verification steps
 
-After every piece of work, make sure to do a round of self-verification and fixing to keep the codebase in a good shape. **Running `pnpm run check` is required** — it runs all available checks together (typecheck, lint, unit tests, and E2E tests).
+After every piece of work, make sure to do a round of self-verification and fixing to keep the codebase in a good shape. **Running `pnpm run check` is required** — it runs all available checks together: typecheck, lint and unit tests for the Node app; lint, type check and tests for the Python budgets service; and the E2E tests.
+
+`pnpm run check` needs `uv` and a running Postgres (`docker compose up -d db`). It stops at once with the fix if either is missing. It also fails if `CLAUDE.md` and `AGENTS.md` differ: make every change to both.
 
 Individual commands are still available if you need them:
 
 - For Typescript type-checks, use `pnpm run typecheck` which uses Typescript Native Preview.
 - For Linting, use `pnpm run lint`
 - For unit tests, run `pnpm run test`
+- For the Python service (ruff, mypy, pytest), run `pnpm run check:py`
 - For E2E tests, run `pnpm run test:e2e`
 
 ## Budgets service (Python)
@@ -23,8 +26,10 @@ changing anything about budgets; `GLOSSARY.md` defines the terms.
 (`docs/adr/0005`); the default is the one in `docker-compose.yml`.
 
 - `docker compose up -d db` starts Postgres 16 on local port 54329.
+- `pnpm run dev` starts the Node app and the budgets service together (port 8787). `pnpm run dev:app` starts the Node app alone; the Budgets page then shows its "unavailable" state.
 - From `services/budgets/`: `uv run pytest`, `uv run ruff check .`, `uv run mypy`.
-- The tests create their own database, apply the SQL migrations from `drizzle/`, and drop it.
+- The Python tests create their own database, apply the SQL migrations from `drizzle/`, and drop it.
+- The E2E run starts both processes against a database of its own (`scripts/e2e-server.mjs`). Budget alert emails captured in that run are read from the service's test-only `GET /test/emails` (see `tests/e2e/budgets.spec.ts`).
 
 **Rules.**
 
@@ -108,7 +113,7 @@ Use your e2e writing skill.
 - Use `await expect()` assertions to verify UI elements, form inputs, buttons, and page state changes.
 - Use `page.getByRole()` and `page.getByLabel()` for accessible selectors — avoid CSS selectors or text-based locators unless necessary.
 - Tests run in parallel, so each test must use unique entities (unique names, emails, IDs) to avoid interference. Never share state between tests.
-- Playwright automatically manages the dev server lifecycle — do not start or stop the server manually.
+- Playwright automatically manages the server lifecycle (the built app and the budgets service) — do not start or stop the servers manually.
 - When adding a new feature, write E2E tests **before** or **alongside** the implementation, not after. This ensures test coverage is not an afterthought.
 - Reference existing E2E tests in `tests/e2e/` for patterns and conventions.
 

@@ -36,25 +36,23 @@ export default defineConfig({
     },
   ],
   webServer: {
-    // Production-built nitro server. `vite preview` doesn't run SSR for
-    // TanStack Start, so E2E builds the app and runs the real prod server
-    // — the same code path real users hit.
-    command: "pnpm run preview",
+    // The whole app as it is deployed: the production-built nitro server
+    // (`vite preview` doesn't run SSR for TanStack Start) plus the Python
+    // budgets service, sharing a Postgres database created for this run and
+    // dropped afterwards. See scripts/e2e-server.mjs and docs/adr/0005.
+    command: "node scripts/e2e-server.mjs",
     url: "http://127.0.0.1:3000",
     env: {
-      // Build needs NODE_ENV=production so React Compiler emits prod JSX;
-      // the runtime checks TEST_MODE=1 to switch the DB to in-memory PGlite
-      // and enable the test-only endpoints. Decoupled so the prod bundle is
-      // the real one users hit.
-      TEST_MODE: "1",
-      HOST: "127.0.0.1",
+      // The script sets TEST_MODE=1 and TEST_DATABASE_URL for both
+      // processes: the test-only endpoints are enabled, email is captured in
+      // memory, and DATABASE_URL is never read.
       PORT: "3000",
+      BUDGETS_PORT: "8787",
       AI_FAKE: "1",
       AI_API_KEY: "test-key",
-      // Email links inside captured test emails must point at the same
-      // origin the browser drives.
-      APP_BASE_URL: "http://127.0.0.1:3000",
     },
+    // Let the script stop both processes and drop its database.
+    gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
     stdout: "pipe",
     stderr: "pipe",
     timeout: 180_000,
