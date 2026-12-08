@@ -20,7 +20,7 @@ playwright-report/
 .playwright-cli
 .playwright-mcp
 .agents
-.claude
+.claude/settings.local.json
 .cursorrules
 .mcp.json
 lat.md/.cache
