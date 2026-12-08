@@ -13,6 +13,9 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:3000",
     trace: "on-first-retry",
+    // Run the browser west of UTC on every machine (CI included). Calendar
+    // dates must display as stored; a UTC browser hides off-by-one-day bugs.
+    timezoneId: "America/Sao_Paulo",
   },
   projects: [
     {
