@@ -84,8 +84,9 @@ Consequences, stated plainly:
 
 - Sent only to a verified address. This adds no scope: the app already verifies addresses and
   stores `users.email_verified_at` (`isEmailVerified` in `src/server/session.ts`).
-- For a user without a verified address no ledger row is written, so the email goes out after
-  they verify, if the budget is still over that month.
+- For a user without a verified address no ledger row is written. Verifying is not itself a
+  trigger: the email goes out at their next transaction or budget change, if the budget is still
+  over that month.
 - Content: category name, limit, amount spent, and a link to the Budgets page.
 
 ## Data model
@@ -94,9 +95,9 @@ Migration `drizzle/0004_*.sql`, generated with `pnpm run db:generate`.
 
 - `budgets`: `id`, `user_id` → users, `category_id` → categories, `limit_minor` (integer, > 0),
   `created_at`, `updated_at`; unique on `(user_id, category_id)`.
-- `budget_alerts`: `id`, `user_id` → users, `category_id` → categories, `period` (`YYYY-MM`),
+- `budget_alerts`: `id`, `user_id` → users, `category_id` → categories, `month` (`YYYY-MM`),
   `spent_minor`, `limit_minor` (the values at the time of the alert), `sent_at`; unique on
-  `(user_id, category_id, period)`. Keyed by category, not by budget row, so delete-and-recreate
+  `(user_id, category_id, month)`. Keyed by category, not by budget row, so delete-and-recreate
   in the same month cannot send a second email.
 
 ## Rules
@@ -106,10 +107,13 @@ Migration `drizzle/0004_*.sql`, generated with `pnpm run db:generate`.
 | Spent | Sum of absolute values of negative amounts in the category and all descendants, current UTC month |
 | Month range | Half-open: from the first day inclusive to the first day of the next month exclusive |
 | Left | `limit - spent`; negative means over |
-| States | `ok` below 90%; `warning` from 90% up to and including 100%; `over` only when spent is greater than the limit |
+| States | `ok` below 90%; `near_limit` from 90% up to and including 100%; `over` only when spent is greater than the limit |
+| Receipt items | Only the transaction's own category counts; categories on receipt items do not |
+| Deleting a budgeted category | The budget and its alerts are deleted with the category, even when transactions are reassigned; the limit is never moved to another category |
 | Parent and child | Both may have a budget; each is counted independently |
 | Reset | Computed from the transaction date; no job, no stored month |
-| Plan cap | Free: 3 budgets (`BILLING_FREE_MAX_BUDGETS`). Pro: unlimited. Above the cap only creation is blocked; nothing is deleted on downgrade |
+| Budget cap | Free: 3 budgets (`BILLING_FREE_MAX_BUDGETS`). Pro: unlimited. Above the cap only creation is blocked |
+| Downgrade | A Pro user with more than 3 budgets who moves to Free keeps all of them: they still show, can be edited and removed, and still send alerts. Creating is blocked until the count is below 3 (with five budgets, three must be removed before one can be added) |
 | Cap enforcement | Atomic: lock the user row, count, insert, in one transaction, so parallel requests cannot exceed the cap |
 | Tenancy | Every query filters by user; another user's budget is indistinguishable from "not found" |
 
@@ -179,7 +183,8 @@ runs outside a transaction, so a failure midway leaves partial state.
 - `src/server/compliance.server.ts`: budgets and alerts added to `collectUserExport`,
   `buildExportZip` (`budgets.csv` and `export.json`) and `hardDeleteUser` (before categories).
 - `deleteCategory`: remove the budgets and alerts of deleted categories, inside the transaction
-  added in step 5.
+  added in step 5. This applies with and without reassignment; the limit is not moved to the
+  target category.
 - `src/server/ownership.server.ts`: `budget` added to `OWNED_TABLES`.
 - `messages/en.json`: privacy text and account-deleted email mention budgets.
 - Tests extended: `tests/compliance.test.ts` (seed helper and the "removes every row" list),
@@ -208,8 +213,11 @@ ruff, mypy, pytest.
   - rollup across child and grandchild categories;
   - income and refunds ignored; uncategorized spending ignored;
   - first and last day of the month counted, first day of next month not;
-  - spent equal to limit is `warning`, not `over`;
-  - free cap at 3, Pro unlimited, downgrade keeps existing budgets and blocks new ones;
+  - spent equal to limit is `near_limit`, not `over`;
+  - free cap at 3, Pro unlimited;
+  - downgrade with five budgets: all five are listed with status, a limit can be changed, one can
+    be removed, creating is rejected at five, four and three, and allowed at two;
+  - a receipt transaction counts by its own category, not by its item categories;
   - two parallel creates at the cap produce exactly one budget;
   - duplicate category rejected;
   - cross-tenant read, update and delete return 404;
@@ -230,7 +238,8 @@ ruff, mypy, pytest.
   - delete-and-recreate in the same month sends none;
   - creating a budget that is already over, or lowering a limit below spent, sends one;
   - a failed send leaves no ledger row, and the next evaluation sends;
-  - unverified address sends none, then sends after verification;
+  - unverified address sends none; after verification the next evaluation sends;
+  - a downgraded user's budgets above the cap still send alerts;
   - back-dated transaction sends none;
   - parent and child budgets each send their own;
   - the ledger row stores spent and limit at the time of the alert.
@@ -259,7 +268,12 @@ ruff, mypy, pytest.
 - Add dialog: category picker excludes categories that already have a budget; limit parsed with
   `parseAmountToMinor`; amounts shown with `formatMoney` (`src/lib/money.ts`).
 - "N of 3 budgets" line; at the cap, an upgrade banner linking to `/billing`. Errors mapped by
-  code, as `accounts.tsx` does for the account limit.
+  code, as `accounts.tsx` does for the account limit. Above the cap after a downgrade the line
+  reads, for example, "5 of 3 budgets" and the banner explains that existing budgets keep working.
+- The page shows the current budget month only, labelled (for example "December 2026"), with no
+  browsing of earlier months. Amounts use the same fixed currency label as the dashboard.
+- Category delete dialog (`categories.tsx`): one added sentence when the category, or one of its
+  subcategories, has a budget, saying the budget will be removed too.
 - The budgets query always refetches on mount, so no other page has to invalidate it.
 - Degraded state when the service is unavailable.
 - `src/components/sidebar.tsx` navigation entry; strings in `messages/en.json`.
@@ -275,11 +289,13 @@ ruff, mypy, pytest.
   - spent and left update after a transaction; income does not reduce spent;
   - subcategory spending counts toward the parent budget;
   - a transaction dated last month is not counted;
-  - warning and over-budget display;
+  - near-limit and over-budget display;
   - exactly one email after two overspending transactions;
   - free user blocked at the fourth budget with the upgrade banner; allowed after
     `/test-set-plan`;
-  - deleting a category removes its budget;
+  - deleting a budgeted category shows the warning sentence and removes the budget, with and
+    without reassignment;
+  - a downgraded user with four budgets still sees and edits them and cannot add a fifth;
   - the data export contains budgets;
   - a scanned receipt counts toward a budget.
 - `tests/e2e/sidebar.spec.ts`: Budgets entry.
@@ -360,7 +376,7 @@ Verified in the code; outside this feature's scope and reported in the write-up.
 - After every step: `pnpm run check`.
 - Python alone: `uv run pytest` in `services/budgets/`.
 - Demo: create a budget on a parent category, add an expense in a subcategory past the limit, see
-  the warning then the over-budget state and the email in the console; add another expense and
+  the near-limit then the over-budget state and the email in the console; add another expense and
   see no second email; hit the free cap, switch to Pro, add a fourth budget; download the data
   export and find budgets in it.
 - Container path: `docker compose up` against real Postgres; health endpoints green.
@@ -370,8 +386,21 @@ Verified in the code; outside this feature's scope and reported in the write-up.
 
 - Months are UTC; there are no per-user time zones.
 - Mixed-currency accounts are summed together, as on the dashboard.
-- No rollover, no budget history.
-- The alert email text is English only and lives in the Python service, not in Paraglide.
+- No rollover.
+- **Current month only.** The page cannot show earlier months. Limits are standing and no
+  per-month history is kept, so a past month could only be shown against today's limit, which
+  would be misleading.
+- **One currency label.** Amounts are shown with the dashboard's fixed currency label, whatever
+  the currencies of the user's accounts.
+- **Receipt items are not split.** A scanned receipt counts toward the budget of the
+  transaction's category (for example Groceries), not the categories of its items (for example
+  Dairy & Eggs). A budget on a subcategory therefore misses spending that reached the app only
+  as receipt items.
+- **Alert email text is English only** and lives in the Python service. This departs from the
+  repo rule that user-facing text goes through Paraglide; accepted because the app ships one
+  language and the send must happen inside the Python transaction (ADR 0002).
+- **Email verification does not trigger an alert.** A user who verifies their address while a
+  budget is over gets the alert at their next transaction or budget change that month.
 
 ## Open points
 

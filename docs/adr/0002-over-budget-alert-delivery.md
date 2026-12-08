@@ -40,9 +40,14 @@ compliance clean-up.
 4. **Ledger key is the category, not the budget row,** so deleting and recreating a budget in the
    same month cannot send a second email.
 5. **Current month only.** Back-dated transactions never send an email.
-6. **Verified addresses only.** Without a verified address no ledger row is written, so the email
-   goes out after verification if the budget is still over that month.
-7. **Notifications never fail the user's write.** Node sends the notification after its own commit
+6. **Verified addresses only.** Without a verified address no ledger row is written. Verifying
+   is not itself a trigger: the email goes out at the user's next transaction or budget change,
+   if the budget is still over that month. A trigger in the auth flow was judged not worth the
+   coupling.
+7. **The email text lives in the Python service,** in English. This departs from the repo rule
+   that user-facing text goes through Paraglide. Letting Node compose and send would keep one
+   email setup but would take the send out of the ledger transaction.
+8. **Notifications never fail the user's write.** Node sends the notification after its own commit
    and logs any error.
 
 ## Consequences

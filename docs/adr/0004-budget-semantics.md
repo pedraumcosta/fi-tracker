@@ -21,10 +21,14 @@ rules we implement and why, so they are decided once and not rediscovered in cod
 | Parent categories | Spent includes every descendant, at any depth | Required by the ticket; categories can nest more than one level |
 | Parent and child both budgeted | Allowed; each counts its own subtree independently | Simplest rule that satisfies the ticket; no pooling or validation between the two |
 | Left | `limit - spent`; may be negative | Shows the overshoot directly |
-| States | `ok` below 90%; `warning` from 90% up to and including 100%; `over` only when spent exceeds the limit | The ticket requires a clear over-budget state. The warning is an addition; 90% is the one documented threshold found in prior art |
+| States | `ok` below 90%; `near_limit` from 90% up to and including 100%; `over` only when spent exceeds the limit | The ticket requires a clear over-budget state. Near limit is an addition; 90% is the one documented threshold found in prior art |
+| Receipt items | Only the transaction's own category counts. A receipt filed under Groceries with items in Dairy & Eggs counts toward a Groceries budget and not toward a Dairy & Eggs budget | Splitting by item needs a second spend source and rules for receipts whose items do not add up to the total. The dashboard's top-categories list already counts by transaction category |
+| Deleting a budgeted category | The budget and its alerts are deleted with the category, with or without reassigning its transactions. The delete dialog says so | Moving a limit onto the target category would silently change what the user planned for that category |
+| What the page shows | The current budget month only, with one fixed currency label | The ticket describes "this month"; without limit history an earlier month could only be shown against today's limit |
 | Rollover | None | Not in the ticket |
 | Currency | Amounts are summed across the user's accounts regardless of currency | Matches the dashboard today; fixing it is a separate product decision |
-| Plan cap | Free: 3 budgets; Pro: unlimited. Only creation is blocked above the cap | From the ticket. After a downgrade existing budgets are kept, as `checkAccountLimit` does for accounts |
+| Budget cap | Free: 3 budgets; Pro: unlimited. Only creation is blocked above the cap | From the ticket |
+| Downgrade | Budgets above the cap are kept and stay fully working: shown, editable, removable and alerting. Creating is blocked until the count is below the cap | User data is never deleted or frozen on downgrade, as `checkAccountLimit` does for accounts |
 | Changing the limit | Applies immediately to the current month | There is no per-month history to preserve |
 
 ## Consequences
@@ -36,8 +40,12 @@ rules we implement and why, so they are decided once and not rediscovered in cod
 - A refund lowers a user's real spending but not the budget's spent amount. This follows the
   ticket and should be visible in the product wording ("spent", not "net").
 - Budgeting a parent and a child means the same expense appears in both, and each can alert.
+- A budget on a subcategory misses spending that reached the app only as receipt items. The
+  dashboard's flow chart does split by item, so the two views can disagree for such a category.
+- A downgraded user can stay above the cap indefinitely. The cap limits growth, not use.
+- Deleting a category loses its budget even if the user only meant to merge two categories.
 
 ## When to revisit
 
-Per-user time zones, per-currency budgets, rollover or history would each change a row in the
+Per-user time zones, per-currency budgets, rollover, history or counting receipt items would each change a row in the
 table above and should come with their own decision record.
