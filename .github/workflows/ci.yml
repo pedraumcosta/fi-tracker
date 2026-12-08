@@ -16,7 +16,9 @@ on:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest is now Ubuntu 26.04, which the repository's
+    # Playwright (1.59.1) cannot install Chromium on.
+    runs-on: ubuntu-24.04
     # The budgets service and the E2E run need a real Postgres
     # (docs/adr/0005). Same image, credentials and port as
     # docker-compose.yml, so the checks use their defaults.
