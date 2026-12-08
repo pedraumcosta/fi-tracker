@@ -26,6 +26,7 @@ export interface BillingStatus {
   hasStripeCustomer: boolean;
   entitlements: {
     maxAccounts: number | null;
+    maxBudgets: number | null;
     scansPerMonth: number;
   };
   usage: {
@@ -56,6 +57,7 @@ export const getBillingStatus = createServerFn({ method: "GET" }).handler(
       hasStripeCustomer: Boolean(subscription?.stripe_customer_id),
       entitlements: {
         maxAccounts: entitlements.maxAccounts,
+        maxBudgets: entitlements.maxBudgets,
         scansPerMonth: entitlements.scansPerMonth,
       },
       usage: {

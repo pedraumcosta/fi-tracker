@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { DEV_SESSION_SECRET, validateEnv } from "#/server/env";
+import {
+  DEV_BUDGETS_SERVICE_SECRET,
+  DEV_SESSION_SECRET,
+  validateEnv,
+} from "#/server/env";
 
 const STRONG_SECRET = "a".repeat(48);
 
@@ -23,11 +27,17 @@ describe("env validation", () => {
     APP_BASE_URL: "https://tracker.example.com",
   };
 
+  const PROD_BUDGETS_ENV = {
+    BUDGETS_SERVICE_URL: "http://budgets:8787/",
+    BUDGETS_SERVICE_SECRET: "b".repeat(48),
+  };
+
   it("production boots with a strong secret", () => {
     const env = validateEnv({
       NODE_ENV: "production",
       SESSION_SECRET: STRONG_SECRET,
       ...PROD_EMAIL_ENV,
+      ...PROD_BUDGETS_ENV,
     });
     expect(env.isProduction).toBe(true);
     expect(env.sessionSecret).toBe(STRONG_SECRET);
@@ -155,6 +165,48 @@ describe("env validation", () => {
     expect(env.observability.logLevel).toBe("debug");
     // unknown level fails at boot, not at first log call
     expect(() => validateEnv({ LOG_LEVEL: "verbose" })).toThrow(/LOG_LEVEL/);
+  });
+
+  it("production fails closed without the budgets service configuration", () => {
+    const base = {
+      NODE_ENV: "production",
+      SESSION_SECRET: STRONG_SECRET,
+      ...PROD_EMAIL_ENV,
+    };
+    expect(() => validateEnv(base)).toThrow(/BUDGETS_SERVICE_SECRET must be set/);
+    expect(() =>
+      validateEnv({ ...base, BUDGETS_SERVICE_SECRET: DEV_BUDGETS_SERVICE_SECRET }),
+    ).toThrow(/dev fallback/);
+    expect(() =>
+      validateEnv({ ...base, BUDGETS_SERVICE_SECRET: "short" }),
+    ).toThrow(/at least 32 characters/);
+    expect(() =>
+      validateEnv({ ...base, BUDGETS_SERVICE_SECRET: "b".repeat(48) }),
+    ).toThrow(/BUDGETS_SERVICE_URL must be set/);
+  });
+
+  it("validates the budgets service config", () => {
+    // development: the shared dev secret and the local default URL
+    const defaults = validateEnv({});
+    expect(defaults.budgets.serviceSecret).toBe(DEV_BUDGETS_SERVICE_SECRET);
+    expect(defaults.budgets.serviceUrl).toBe("http://127.0.0.1:8787");
+    expect(defaults.billing.freeMaxBudgets).toBe(3);
+
+    // trailing slashes are dropped so paths can be appended
+    expect(
+      validateEnv({ BUDGETS_SERVICE_URL: "http://budgets:9000//" }).budgets.serviceUrl,
+    ).toBe("http://budgets:9000");
+    expect(() => validateEnv({ BUDGETS_SERVICE_URL: "budgets:9000" })).toThrow(
+      /BUDGETS_SERVICE_URL must be an http/,
+    );
+    expect(() => validateEnv({ BUDGETS_SERVICE_SECRET: "short" })).toThrow(
+      /at least 32 characters/,
+    );
+
+    expect(validateEnv({ BILLING_FREE_MAX_BUDGETS: "5" }).billing.freeMaxBudgets).toBe(5);
+    expect(() => validateEnv({ BILLING_FREE_MAX_BUDGETS: "0" })).toThrow(
+      /BILLING_FREE_MAX_BUDGETS/,
+    );
   });
 
   it("validates billing config", () => {

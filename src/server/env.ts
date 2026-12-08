@@ -12,6 +12,13 @@ import { z } from "zod";
 export const DEV_SESSION_SECRET =
   "dev-session-secret-change-in-production-min-32-chars";
 
+// Shared with the Python budgets service (services/budgets/.../config.py),
+// which uses the same fallback outside production.
+export const DEV_BUDGETS_SERVICE_SECRET =
+  "dev-budgets-service-secret-change-in-production";
+
+export const DEFAULT_BUDGETS_SERVICE_URL = "http://127.0.0.1:8787";
+
 const envSchema = z.object({
   NODE_ENV: z.string().optional(),
   SESSION_SECRET: z.string().optional(),
@@ -27,6 +34,9 @@ const envSchema = z.object({
   STRIPE_PRICE_PRO: z.string().optional(),
   BILLING_PRO_SCANS_PER_MONTH: z.string().optional(),
   BILLING_FREE_MAX_ACCOUNTS: z.string().optional(),
+  BILLING_FREE_MAX_BUDGETS: z.string().optional(),
+  BUDGETS_SERVICE_URL: z.string().optional(),
+  BUDGETS_SERVICE_SECRET: z.string().optional(),
   TEST_MODE: z.string().optional(),
   CAPTCHA_ENABLED: z.string().optional(),
   EMAIL_PROVIDER: z.string().optional(),
@@ -90,6 +100,15 @@ export interface ValidatedEnv {
     proScansPerMonth: number;
     /** Accounts a free-plan user may have; Pro is unlimited. */
     freeMaxAccounts: number;
+    /** Budgets a free-plan user may have; Pro is unlimited. The budgets
+     * service enforces it; this copy is for display on the billing page. */
+    freeMaxBudgets: number;
+  };
+  budgets: {
+    /** Base URL of the private Python budgets service, no trailing slash. */
+    serviceUrl: string;
+    /** Signs the short-lived tokens that vouch for the user to the service. */
+    serviceSecret: string;
   };
 }
 
@@ -214,6 +233,45 @@ export function validateEnv(raw: Record<string, string | undefined>): ValidatedE
     throw new Error("BILLING_FREE_MAX_ACCOUNTS must be a positive integer.");
   }
 
+  const freeMaxBudgets = parsed.BILLING_FREE_MAX_BUDGETS
+    ? Number(parsed.BILLING_FREE_MAX_BUDGETS)
+    : 3;
+  if (!Number.isInteger(freeMaxBudgets) || freeMaxBudgets < 1) {
+    throw new Error("BILLING_FREE_MAX_BUDGETS must be a positive integer.");
+  }
+
+  // Budgets service: the secret fails closed in production exactly like
+  // SESSION_SECRET — whoever holds it can act as any user on that service.
+  let budgetsServiceSecret = parsed.BUDGETS_SERVICE_SECRET;
+  if (isProduction) {
+    if (!budgetsServiceSecret) {
+      throw new Error(
+        "BUDGETS_SERVICE_SECRET must be set in production (>= 32 characters). Refusing to boot.",
+      );
+    }
+    if (budgetsServiceSecret === DEV_BUDGETS_SERVICE_SECRET) {
+      throw new Error(
+        "BUDGETS_SERVICE_SECRET must not be the dev fallback in production. Refusing to boot.",
+      );
+    }
+  } else {
+    budgetsServiceSecret = budgetsServiceSecret || DEV_BUDGETS_SERVICE_SECRET;
+  }
+  if (budgetsServiceSecret.length < 32) {
+    throw new Error("BUDGETS_SERVICE_SECRET must be at least 32 characters.");
+  }
+  if (isProduction && !parsed.BUDGETS_SERVICE_URL) {
+    throw new Error(
+      "BUDGETS_SERVICE_URL must be set in production. Refusing to boot.",
+    );
+  }
+  const budgetsServiceUrl = (
+    parsed.BUDGETS_SERVICE_URL || DEFAULT_BUDGETS_SERVICE_URL
+  ).replace(/\/+$/, "");
+  if (!/^https?:\/\//.test(budgetsServiceUrl)) {
+    throw new Error("BUDGETS_SERVICE_URL must be an http(s) URL.");
+  }
+
   const logLevel = parsed.LOG_LEVEL || "info";
   if (!LOG_LEVELS.includes(logLevel as LogLevel)) {
     throw new Error(
@@ -252,6 +310,11 @@ export function validateEnv(raw: Record<string, string | undefined>): ValidatedE
       stripePricePro: parsed.STRIPE_PRICE_PRO,
       proScansPerMonth,
       freeMaxAccounts,
+      freeMaxBudgets,
+    },
+    budgets: {
+      serviceUrl: budgetsServiceUrl,
+      serviceSecret: budgetsServiceSecret,
     },
   };
 }

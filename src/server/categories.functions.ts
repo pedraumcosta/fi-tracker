@@ -3,6 +3,7 @@ import { eq, and, asc, count, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "#/db";
 import { deleteCategoryForUser } from "#/server/categories.server";
+import { notifyBudgetsChanged } from "#/server/budgets-client.server";
 import { requireUserId } from "#/server/session";
 
 
@@ -215,6 +216,8 @@ export const updateCategory = createServerFn({ method: "POST" })
           eq(schema.categories.user_id, userId),
         ),
       );
+    // A new parent changes which budgets this category's spending rolls up to.
+    await notifyBudgetsChanged(userId);
 
     return { success: true };
   });
@@ -223,5 +226,14 @@ export const deleteCategory = createServerFn({ method: "POST" })
   .inputValidator(deleteCategorySchema)
   .handler(async ({ data }) => {
     const userId = await requireUserId();
-    return deleteCategoryForUser(userId, data.id, data.reassignToCategoryId);
+    const result = await deleteCategoryForUser(
+      userId,
+      data.id,
+      data.reassignToCategoryId,
+    );
+    // Reassigned transactions now count toward another category's budget.
+    if (data.reassignToCategoryId && !("error" in result)) {
+      await notifyBudgetsChanged(userId);
+    }
+    return result;
   });

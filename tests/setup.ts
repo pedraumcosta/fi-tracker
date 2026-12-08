@@ -8,3 +8,4 @@ process.env.TEST_MODE = "1";
 // Unit tests always run against the in-memory PGlite instance — never a real
 // Postgres (or a stale sqlite path) picked up from .env files.
 delete process.env.DATABASE_URL;
+delete process.env.TEST_DATABASE_URL;

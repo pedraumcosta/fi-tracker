@@ -125,3 +125,46 @@ def test_the_request_id_is_echoed_or_generated(client: TestClient) -> None:
     echoed = client.get("/health", headers={"x-request-id": "req-123"})
     assert echoed.headers["x-request-id"] == "req-123"
     assert client.get("/health").headers["x-request-id"]
+
+
+# Minted by the Node app's mintServiceToken("user-1", TEST_SECRET) at
+# 2026-07-15T12:00:00Z. The same literal is asserted in
+# tests/budgets-client.test.ts, so the two implementations cannot drift apart.
+NODE_TOKEN = (
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."
+    "eyJzdWIiOiJ1c2VyLTEiLCJpc3MiOiJmaW5hbmNlLXRyYWNrZXItYXBwIiwiYXVkIjoiYnVkZ2V0cy1zZXJ2aWNlIiwi"
+    "aWF0IjoxNzg0MTE2ODAwLCJleHAiOjE3ODQxMTY4NjB9."
+    "rm2lBv4T9tz5hiieq1iYokhTMJbzlTrljmqmeEYkbGc"
+)
+
+
+def test_a_token_minted_by_the_node_app_verifies() -> None:
+    # Signature, issuer, audience and required claims are all checked; only
+    # the expiry is not, because the vector is fixed in time.
+    claims = jwt.decode(
+        NODE_TOKEN,
+        TEST_SECRET,
+        algorithms=["HS256"],
+        audience=AUDIENCE,
+        issuer=ISSUER,
+        options={"require": ["exp", "iat", "sub", "aud", "iss"], "verify_exp": False},
+    )
+    assert claims["sub"] == "user-1"
+    assert claims["exp"] - claims["iat"] == 60
+    # And Python mints the identical token for the same inputs.
+    issued = datetime(2026, 7, 15, 12, 0, tzinfo=UTC)
+    assert (
+        jwt.decode(
+            mint_token("user-1", TEST_SECRET, issued),
+            TEST_SECRET,
+            algorithms=["HS256"],
+            audience=AUDIENCE,
+            options={"verify_exp": False},
+        )
+        == claims
+    )
+
+
+def test_the_node_vector_is_rejected_once_expired(client: TestClient) -> None:
+    response = client.get("/budgets", headers={"Authorization": f"Bearer {NODE_TOKEN}"})
+    assert response.status_code == 401
