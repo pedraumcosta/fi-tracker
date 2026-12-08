@@ -1,3 +1,5 @@
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { sql } from "drizzle-orm";
@@ -10,6 +12,19 @@ const migrationsFolder = join(process.cwd(), "drizzle");
 function freshDb() {
   const client = new PGlite();
   return drizzle(client);
+}
+
+/** Copy of the migrations folder whose journal stops after `count` entries. */
+function migrationsUpTo(count: number): string {
+  const dir = mkdtempSync(join(tmpdir(), "migrations-"));
+  cpSync(migrationsFolder, dir, { recursive: true });
+  const journalPath = join(dir, "meta", "_journal.json");
+  const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
+    entries: unknown[];
+  };
+  journal.entries = journal.entries.slice(0, count);
+  writeFileSync(journalPath, JSON.stringify(journal));
+  return dir;
 }
 
 describe("startup migrations", () => {
@@ -50,5 +65,45 @@ describe("startup migrations", () => {
     await expect(assertSchemaUpToDate(db, migrationsFolder)).rejects.toThrow(
       /Schema out of date/,
     );
+  });
+
+  it("0004 turns positive receipt transactions into expenses and nothing else", async () => {
+    const db = freshDb();
+    // Schema as it was before the fix (migrations 0000-0003).
+    await runMigrations(db, "pglite", migrationsUpTo(4));
+
+    await db.execute(
+      sql`INSERT INTO users (id, username, password_hash) VALUES ('u1', 'u1', 'x')`,
+    );
+    await db.execute(
+      sql`INSERT INTO accounts (id, user_id, name) VALUES ('a1', 'u1', 'Main')`,
+    );
+    await db.execute(sql`
+      INSERT INTO transactions (id, user_id, account_id, date, amount_minor, source) VALUES
+        ('receipt-positive', 'u1', 'a1', '2026-07-01', 3699, 'receipt'),
+        ('receipt-negative', 'u1', 'a1', '2026-07-01', -3699, 'receipt'),
+        ('manual-income',    'u1', 'a1', '2026-07-01', 500000, 'manual'),
+        ('import-income',    'u1', 'a1', '2026-07-01', 1200, 'pko'),
+        ('manual-expense',   'u1', 'a1', '2026-07-01', -250, 'manual')
+    `);
+
+    await runMigrations(db, "pglite", migrationsFolder);
+
+    const result = await db.execute(
+      sql`SELECT id, amount_minor FROM transactions ORDER BY id`,
+    );
+    const amounts = Object.fromEntries(
+      (result.rows as Array<{ id: string; amount_minor: number }>).map((r) => [
+        r.id,
+        r.amount_minor,
+      ]),
+    );
+    expect(amounts).toEqual({
+      "receipt-positive": -3699,
+      "receipt-negative": -3699,
+      "manual-income": 500000,
+      "import-income": 1200,
+      "manual-expense": -250,
+    });
   });
 });

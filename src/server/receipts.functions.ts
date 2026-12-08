@@ -521,7 +521,10 @@ export const saveReceiptAndLink = createServerFn({ method: "POST" })
         user_id: userId,
         account_id: data.accountId,
         date: data.date,
-        amount_minor: data.totalMinor,
+        // A receipt is a purchase: store it as an expense (negative), like
+        // manual and imported spending. source_ref above keeps the positive
+        // total so existing dedup keys stay stable.
+        amount_minor: -Math.abs(data.totalMinor),
         description: data.store_name || null,
         category_id: parentId,
         source: "receipt",

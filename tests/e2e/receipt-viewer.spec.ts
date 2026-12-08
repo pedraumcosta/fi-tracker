@@ -46,6 +46,15 @@ test.describe("Receipt Viewer", () => {
     await expect(receiptIcon).toBeVisible();
   });
 
+  test("receipt saved as a new transaction is an expense", async ({ page }) => {
+    await scanAndSaveReceipt(page);
+
+    await page.goto("/transactions");
+    const row = page.getByRole("row", { name: /FAKE_STORE/ });
+    // Expenses are rendered with a leading minus; income has none.
+    await expect(row.getByText("− 36.99")).toBeVisible();
+  });
+
   test("does not show receipt indicator for plain transaction", async ({ page }) => {
     // Navigate to transactions list
     await page.goto("/transactions");
