@@ -1,6 +1,6 @@
 # ADR 0001: Budgets live in a Python service behind the Node app
 
-**Status:** proposed · **Date:** 2026-12-08
+**Status:** accepted · **Date:** 2026-12-08
 
 ## Context
 
@@ -35,10 +35,12 @@ the only public entry point.
    existing transactions: data export, account deletion and category deletion.
 4. **Shared database.** In production both processes connect with `DATABASE_URL`. In development
    and tests, Node exposes its embedded PGlite on a local socket so the zero-configuration setup
-   and hermetic test runs are preserved.
+   and hermetic test runs are preserved. Details in
+   [ADR 0003](0003-shared-database-in-dev-and-tests.md).
 5. **Alert trigger.** Event-driven, no timer: Node notifies the service after transaction writes,
    and the service also evaluates when a budget is created or its limit changes. Both run the same
-   idempotent evaluator. Reads never send email.
+   idempotent evaluator. Reads never send email. Details in
+   [ADR 0002](0002-over-budget-alert-delivery.md).
 
 ## Why this shape
 

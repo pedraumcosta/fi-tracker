@@ -1,8 +1,13 @@
 # Plan: monthly category budgets
 
 **Status: draft, under discussion.** Steps 1 and 2 are done; everything from step 3 on may still
-change. Background and sources are in [research.md](research.md); the main architecture decision
-is recorded in [ADR 0001](../adr/0001-python-budgets-service.md).
+change. Background and sources are in [research.md](research.md). Decisions are recorded in
+`docs/adr/`:
+
+- [0001](../adr/0001-python-budgets-service.md) Python budgets service behind the Node app
+- [0002](../adr/0002-over-budget-alert-delivery.md) Over-budget alert delivery
+- [0003](../adr/0003-shared-database-in-dev-and-tests.md) Shared database in development and tests
+- [0004](../adr/0004-budget-semantics.md) Budget semantics
 
 ## Goal
 
