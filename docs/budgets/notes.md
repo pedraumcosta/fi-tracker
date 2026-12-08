@@ -17,6 +17,8 @@ summary to read first.
   account deletion and category clean-up.
 - **One email** when a budget goes over, at most once per budget per month.
 - **Free plan: 3 budgets. Pro: unlimited.**
+- **Two read-only MCP tools** on the Python service, `list_budgets` and `get_budget_status`,
+  for an AI assistant to read a user's budgets. Not part of the ticket; added last.
 - Tooling: `pnpm run dev` and `pnpm run check` run both processes; a Dockerfile for the service;
   a compose file for the whole stack; CI with Postgres and `uv`.
 
@@ -35,6 +37,7 @@ summary to read first.
 | Emails only to verified addresses | Same rule as the rest of the app's email | ADR 0002 |
 | Reads never send email | Opening a page must have no side effects | ADR 0002 |
 | Downgrade keeps existing budgets; only adding is blocked | Never delete user data because a plan changed. Same as the accounts limit | ADR 0004 |
+| MCP tools in the Python service, read-only, with their own token; not mounted in production | Budget behaviour lives in Python, and the Node app's `/mcp` route has no authentication. The token is demo-grade, so production does not serve the endpoint | ADR 0001 |
 | Real Postgres for the service, in dev, tests and CI | Sharing the embedded database over a socket lost a committed write and crossed statements between connections in two spikes | ADR 0005 |
 
 ## Known limitations
@@ -57,6 +60,10 @@ summary to read first.
   Paraglide. The send must happen inside the Python transaction.
 - **Tracing is request-id correlation.** One id appears in the Node and the Python log line for
   the same request. OpenTelemetry is the next step; it needs a collector to be worth having.
+- **MCP authentication is demo-grade.** A token is minted by a command for one user, reads
+  only, and expires within 24 hours, but it cannot be revoked earlier. Real per-user access
+  (OAuth or revocable tokens) is a feature of its own; until then the endpoint is not served in
+  production.
 - **Local development needs Postgres.** `pnpm run dev` no longer uses the embedded database in
   `./data/pg`; data there is not migrated.
 - **The end-to-end tests use today's date.** A run that crosses midnight UTC on the last day of
@@ -72,6 +79,8 @@ summary to read first.
 - **The container stack with real settings.** Both images build and all three containers become
   healthy; the budgets service answers the app and is not reachable from the host. This was done
   with placeholder secrets, so no user was created and no budget was added in that setup.
+- **An AI assistant using the MCP tools.** The SDK's own client listed and called both tools
+  against the running dev service. No assistant application was connected to it.
 - **Stripe.** The plan cap reads the same subscription rows the Stripe webhook writes. Tests and
   the demo write those rows directly.
 
@@ -109,3 +118,4 @@ Each is its own commit with a test, made before the budgets work because budgets
 3. An outbox for notifications, if "the email arrives at the next change" stops being
    acceptable.
 4. OpenTelemetry across the two processes.
+5. Real authentication for the MCP endpoint, then serve it in production.

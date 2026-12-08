@@ -12,6 +12,7 @@ dependencies = [
     "pyjwt>=2.9",
     "structlog>=24.4",
     "httpx2>=2.18.1",
+    "mcp>=2.3.0",
 ]
 
 [dependency-groups]

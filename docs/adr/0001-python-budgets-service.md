@@ -68,3 +68,42 @@ An early spike suggested Python could share the app's embedded PGlite through a 
 later spikes showed that this is not safe when Node and Python use the database at the same
 time, and that all 151 existing end-to-end tests pass on a real Postgres 16. The findings and
 the resulting decision are in [ADR 0005](0005-real-postgres-for-the-budgets-service.md).
+
+## MCP tools
+
+Added last, after the ticket itself was complete.
+
+**What.** The budgets service serves two read-only MCP tools over streamable HTTP at `/mcp`:
+`list_budgets` and `get_budget_status` (by category name). They call the same functions as the
+HTTP API, so an MCP client sees what the Budgets page shows. There is no write tool, and the
+tools never send email.
+
+**Where.** In the Python service, with the official `mcp` SDK (version 2), and not on the Node
+app's existing `/mcp` route: that route is a scaffold with no authentication, and budget
+behaviour lives in Python.
+
+**Authentication.** An MCP client has no browser session, so it cannot get the 60-second token
+the Node app mints per request. A second kind of token is minted by tooling
+(`pnpm run mcp:token --email …`):
+
+| | Service token | MCP token |
+|---|---|---|
+| Minted by | the Node app, per request | a command, by someone who holds the secret and the database |
+| Audience | `budgets-service` | `budgets-mcp` |
+| Accepted by | the HTTP API only | `/mcp` only |
+| Allows | everything the user can do | reading budgets (`budgets:read`) |
+| Lifetime | 60 seconds | 8 hours by default, 24 at most |
+
+The user id comes only from the verified token, the same rule as the HTTP API. The SDK's bearer
+middleware rejects a request without a valid token before any tool runs. The transport is
+stateless (one JSON answer per request), so the service keeps no MCP sessions.
+
+**This is not production authentication.** The token cannot be revoked before it expires and
+is signed with the service secret. Per-user access (OAuth, or revocable access tokens a user
+creates in Settings) is a feature of its own. For that reason the endpoint is **not mounted in
+production** (`Settings.mcp_enabled`).
+
+**Evidence.** Tests cover the two tools against the HTTP API's answers, tenancy with
+interleaved users, every way a token can be unacceptable, both directions of "the wrong kind of
+token", no email and no ledger row from a read, and the production switch. The SDK's own client
+listed and called both tools against the running dev service.

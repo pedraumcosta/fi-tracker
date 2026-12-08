@@ -74,6 +74,28 @@ editable, and only adding another is blocked.
 - **The service is private.** `curl -i http://127.0.0.1:8787/budgets` returns 401: only the Node
   app holds the secret that signs the 60-second tokens.
 
+## The MCP tools
+
+Two read-only tools on the budgets service, for an AI assistant: `list_budgets` and
+`get_budget_status`. With the dev server running:
+
+```bash
+TOKEN=$(pnpm -s run mcp:token --email YOUR_EMAIL)     # read-only, one user, 8 hours
+claude mcp add --transport http budgets http://127.0.0.1:8787/mcp \
+  --header "Authorization: Bearer $TOKEN"
+```
+
+Then ask the assistant "which of my budgets are over this month?". Amounts are in minor units
+(10500 means 105.00). To show the boundary:
+
+- without the header the endpoint answers 401;
+- the token is refused by the HTTP API (`curl -H "Authorization: Bearer $TOKEN"
+  http://127.0.0.1:8787/budgets` returns 401), and the Node app's tokens are refused by `/mcp`;
+- the endpoint does not exist in production mode.
+
+The token command and both tools were run against the dev service with the MCP SDK's own
+client. The `claude mcp add` line was not run; its form is taken from `claude mcp add --help`.
+
 ## If the service is down
 
 Stop the dev server and run `pnpm run dev:app` (the Node app alone). The Budgets page shows
@@ -86,7 +108,7 @@ transaction still succeeds.
 pnpm run check
 ```
 
-Typecheck, lint and 239 unit tests for the Node app; ruff, strict mypy and 141 tests for the
+Typecheck, lint and 239 unit tests for the Node app; ruff, strict mypy and 169 tests for the
 Python service; 166 end-to-end tests, 15 of them for budgets, run against the built app and the
 budgets service on a database created for the run.
 

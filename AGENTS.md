@@ -45,6 +45,10 @@ changing anything about budgets; `GLOSSARY.md` defines the terms.
   parent, must call the budget notification** after its own commit (`docs/adr/0002`). A missed
   call site means late or missing over-budget emails.
 - **Reads never send email.**
+- **The MCP endpoint (`/mcp` on the service) is read-only** and exists only outside production.
+  Its tools call the same `service` functions as the HTTP API and take the user id from their
+  own kind of token (`pnpm run mcp:token --email …`), never from a tool argument. Do not add a
+  tool that writes (`docs/adr/0001`, "MCP tools").
 
 ## Documentation reference
 

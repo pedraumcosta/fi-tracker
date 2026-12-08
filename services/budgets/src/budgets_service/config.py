@@ -65,6 +65,12 @@ class Settings(BaseSettings):
         return self.node_env == "production"
 
     @property
+    def mcp_enabled(self) -> bool:
+        """The read-only MCP endpoint. Its tokens are demo-grade
+        (`auth.mint_mcp_token`), so it is never mounted in production."""
+        return not self.is_production
+
+    @property
     def email_from(self) -> str:
         return self.email_from_address or DEFAULT_EMAIL_FROM
 
