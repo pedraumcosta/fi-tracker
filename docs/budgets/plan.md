@@ -34,17 +34,17 @@ One Postgres for both:
 
 ### Over-budget check: event-driven, no timer
 
-There is no periodic sweep. One idempotent evaluator, `evaluate_user(user_id)`, is called:
+There is no periodic sweep, and reading budgets never sends anything. One idempotent evaluator,
+`evaluate_user(user_id)`, is called:
 
 1. by Node after every committed transaction write (create, update, import, receipt save,
    recategorize, category reassignment), through `POST /internal/alerts/evaluate`;
-2. by the service itself after a budget is created or its limit is changed;
-3. by the service when the budget list is read, as a catch-up.
+2. by the service itself after a budget is created or its limit is changed.
 
 The evaluator looks at the user's whole current month, so if one notification is lost (service
-restart, network error), the next write or page view sends the email. The trade-off: if a
-notification is lost and the user then does nothing, the email is late rather than never checked
-by a timer. Failed notifications are logged with the request id.
+restart, network error), the user's next transaction or budget change sends the email. The
+trade-off: if a notification is lost and the user makes no further change that month, the email
+is not sent. Failed notifications are logged with the request id so the gap is visible.
 
 Only the current month is evaluated, so back-dated transactions never send an email.
 
@@ -100,8 +100,11 @@ dashboard and would never count toward a budget.
 - Insert `-data.totalMinor`; keep `source_ref` built from the positive total so existing dedup
   keys stay stable.
 - Regression test: a receipt saved as a new transaction is an expense.
-- Existing rows: a data migration that negates `source = 'receipt' AND amount_minor > 0` is the
-  complete fix. **To decide:** include it, or leave existing data untouched and note it.
+- Existing rows: a data migration negates `source = 'receipt' AND amount_minor > 0`. The
+  repository itself ships no receipt data (no seed rows, no database files), so this matters only
+  for databases that already ran the app; the migration is a no-op on a fresh one.
+- Migration test: a positive receipt row becomes negative; manual, imported and already-negative
+  rows are untouched.
 - Kept as its own commit so the fix is reviewable separately from the feature.
 
 ### 4. Schema and compliance (TypeScript)
@@ -139,8 +142,8 @@ ruff, mypy, pytest.
   only when a row was inserted.
 - `email.py`: console, test and resend providers with the same environment variable names as
   `src/server/email.ts`.
-- `POST /internal/alerts/evaluate`; evaluation also runs after budget create/limit change and on
-  list read.
+- `POST /internal/alerts/evaluate`; evaluation also runs after a budget is created or its limit
+  changes. `GET /budgets` has no side effects.
 - Test-only `GET /test/emails`, enabled only with `TEST_MODE=1`.
 - Cases: one email per budget per month, two concurrent evaluations send one email, raising then
   exceeding the limit again sends none, delete-and-recreate sends none, a new month sends again,
@@ -220,7 +223,6 @@ ADR. Built only after steps 1–10 are green.
 
 ## Open points
 
-- Whether to migrate existing receipt-scanned rows (step 3).
 - Mixed-currency accounts are summed together, as on the dashboard.
 - User timezones do not exist; months are UTC.
 - The shared embedded database is proven in a spike, not yet under the full parallel test suite.
