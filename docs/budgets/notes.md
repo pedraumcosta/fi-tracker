@@ -1,0 +1,111 @@
+# Notes: monthly category budgets
+
+What was built, the decisions behind it, what it does not do, and what was found in the existing
+code on the way. The detail is in `docs/adr/` and `docs/budgets/plan.md`; this file is the
+summary to read first.
+
+## What was built
+
+- A **Budgets page** in the app: add, change and remove a monthly limit per category; limit,
+  spent and left for the current month; a near-limit state from 90% and a clear over-budget
+  state.
+- A **Python budgets service** (`services/budgets`: FastAPI, SQLAlchemy Core, psycopg 3) that
+  owns all budget behaviour: the rules, the spend calculation, the plan cap, the alert and its
+  email.
+- The **Node app as a thin proxy**: server functions check the session, then call the service
+  with a 60-second signed token. Node keeps what must run in its own transactions: data export,
+  account deletion and category clean-up.
+- **One email** when a budget goes over, at most once per budget per month.
+- **Free plan: 3 budgets. Pro: unlimited.**
+- Tooling: `pnpm run dev` and `pnpm run check` run both processes; a Dockerfile for the service;
+  a compose file for the whole stack; CI with Postgres and `uv`.
+
+## Design decisions
+
+| Decision | Why | Record |
+|---|---|---|
+| Budget behaviour in a separate Python service, Node only proxies | The brief requires Python. Rewriting the app was out of scope, so the new feature is the Python part, behind a narrow authenticated boundary | ADR 0001 |
+| Drizzle stays the only migration tool; Python declares matching tables | One owner per schema. A contract test fails when the two differ | ADR 0001 |
+| The user id comes only from the signed token | The service cannot be asked for another user's data, even by a bug in the Node app's request building | ADR 0001 |
+| Standing limit; spent computed at read time | "Resets every month" is true by construction. No job to run or to fail | ADR 0004 |
+| Spent = sum of absolute values of negative amounts, sub-categories at any depth | The ticket's wording. Refunds and income are ignored, unlike most products | ADR 0004 |
+| Over only when spent exceeds the limit; near limit from 90% | Spending exactly the limit is not over budget | ADR 0004 |
+| Alerts are event-driven; no timer | Spending changes only when the Node app writes. A timer adds a second path to keep correct, for no extra coverage | ADR 0002 |
+| Ledger row and email send in one database transaction | The unique key gives "at most one"; rolling back on a failed send means a failure is retried at the next change, not lost | ADR 0002 |
+| Emails only to verified addresses | Same rule as the rest of the app's email | ADR 0002 |
+| Reads never send email | Opening a page must have no side effects | ADR 0002 |
+| Downgrade keeps existing budgets; only adding is blocked | Never delete user data because a plan changed. Same as the accounts limit | ADR 0004 |
+| Real Postgres for the service, in dev, tests and CI | Sharing the embedded database over a socket lost a committed write and crossed statements between connections in two spikes | ADR 0005 |
+
+## Known limitations
+
+- **Months are UTC.** The app has no user time zone. A purchase late on the last evening of a
+  month, west of UTC, counts toward the next month.
+- **Currencies are summed together.** Spending is added across accounts whatever their
+  currency, as on the dashboard, and shown with the dashboard's currency label. The alert email
+  shows amounts without a currency code for this reason.
+- **Current month only.** No history and no rollover. Limits are standing, so a past month could
+  only be shown against today's limit.
+- **Receipt items are not split.** A scanned receipt counts toward the budget of the
+  transaction's category, not the categories of its items.
+- **A missed notification is not retried by itself.** If the service is down when a transaction
+  is saved, the transaction is saved and the alert check is skipped. The email is sent at the
+  user's next change that month. This is the cost of having no timer.
+- **Verifying an email address does not send a pending alert.** It goes out at the next
+  transaction or budget change that month.
+- **The alert email is English only** and its text lives in the Python service, not in
+  Paraglide. The send must happen inside the Python transaction.
+- **Tracing is request-id correlation.** One id appears in the Node and the Python log line for
+  the same request. OpenTelemetry is the next step; it needs a collector to be worth having.
+- **Local development needs Postgres.** `pnpm run dev` no longer uses the embedded database in
+  `./data/pg`; data there is not migrated.
+- **The end-to-end tests use today's date.** A run that crosses midnight UTC on the last day of
+  a month could put a transaction in the wrong budget month. The window is a few seconds a month.
+
+## Not verified
+
+- **The CI workflow.** `.github/workflows/ci.yml` now has a Postgres service, `uv`, and a second
+  image build. The file parses, and the same commands pass locally, but the repository has no
+  remote, so the workflow itself has not run.
+- **Real email delivery.** The Resend provider is tested with a mock HTTP transport (request
+  shape, idempotency key, a refused request and a network error). No email was sent through Resend.
+- **The container stack with real settings.** Both images build and all three containers become
+  healthy; the budgets service answers the app and is not reachable from the host. This was done
+  with placeholder secrets, so no user was created and no budget was added in that setup.
+- **Stripe.** The plan cap reads the same subscription rows the Stripe webhook writes. Tests and
+  the demo write those rows directly.
+
+## Existing defects found and fixed
+
+Each is its own commit with a test, made before the budgets work because budgets depend on them.
+
+| Commit | Defect |
+|---|---|
+| `253b7d3` | Transaction dates were shown a day early west of UTC. This was the one failing end-to-end test on the untouched copy |
+| `c0bf205` | Receipt-scanned transactions were stored as income, so they would never count toward a budget. Existing rows are migrated |
+| `409931b` | `deleteCategory` did not check the owner: a signed-in user could delete another user's category by id |
+| `a0a9abc` | Receipt item categories and the spending flow chart were not scoped to the user |
+| `3a6887a` | A category end-to-end test failed 2 to 5 times in 15 runs (it matched text in a closing dialog) |
+
+## Existing issues found and not fixed
+
+- **The `/mcp` route has no authentication.** It is a scaffold leftover that only adds to-do
+  items to a file. Removing it or putting it behind authentication is a product decision.
+- **The Node app's container cannot store receipt images locally.** The existing `Dockerfile`
+  runs as a non-root user in a directory it does not own, so the stack needs the S3 storage
+  driver for receipt scans. Not verified by running a scan in the container; read from the
+  Dockerfile.
+- **`CLAUDE.md` / `AGENTS.md` refer to an "e2e writing skill" and `playwright-cli`** that are
+  not in the repository. They describe the original authors' setup and were left as they are.
+- **The CI workflow refers to `docs/runbooks/deploy.md` and `features/104`**, which do not
+  exist in this copy.
+- **Dialogs log "Missing Description" accessibility warnings** in development on several
+  existing pages.
+
+## What I would do next
+
+1. Per-user time zone, then budget months in that zone.
+2. A currency per budget, or conversion, once the dashboard has a rule for mixed currencies.
+3. An outbox for notifications, if "the email arrives at the next change" stops being
+   acceptable.
+4. OpenTelemetry across the two processes.

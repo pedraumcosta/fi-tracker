@@ -1,0 +1,54 @@
+# The whole app in containers, in production mode: the Node app, the Python
+# budgets service and Postgres. Used on top of docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.stack.yml up --build
+#
+# It is a separate file so that `docker compose up -d db` (development and
+# tests) never asks for the production settings below.
+#
+# Both processes run with NODE_ENV=production and refuse to boot without
+# real settings. Provide these in the shell or in .env:
+#
+#   SESSION_SECRET, BUDGETS_SERVICE_SECRET   (>= 32 characters each)
+#   RESEND_API_KEY, EMAIL_FROM               (transactional email)
+#   APP_BASE_URL                             (default http://localhost:3000)
+#
+# Only the Node app is published. The budgets service has no host port: it
+# is reachable by the app alone, on the compose network (docs/adr/0001).
+# The app runs the database migrations at startup; the budgets service
+# never migrates.
+services:
+  budgets:
+    build: ./services/budgets
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/finance
+      BUDGETS_SERVICE_SECRET: ${BUDGETS_SERVICE_SECRET:?set BUDGETS_SERVICE_SECRET (>= 32 characters)}
+      EMAIL_PROVIDER: resend
+      RESEND_API_KEY: ${RESEND_API_KEY:?set RESEND_API_KEY}
+      EMAIL_FROM: ${EMAIL_FROM:?set EMAIL_FROM}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+      BILLING_FREE_MAX_BUDGETS: ${BILLING_FREE_MAX_BUDGETS:-3}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/finance
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET (>= 32 characters)}
+      BUDGETS_SERVICE_URL: http://budgets:8787
+      BUDGETS_SERVICE_SECRET: ${BUDGETS_SERVICE_SECRET:?set BUDGETS_SERVICE_SECRET (>= 32 characters)}
+      EMAIL_PROVIDER: resend
+      RESEND_API_KEY: ${RESEND_API_KEY:?set RESEND_API_KEY}
+      EMAIL_FROM: ${EMAIL_FROM:?set EMAIL_FROM}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+      BILLING_FREE_MAX_BUDGETS: ${BILLING_FREE_MAX_BUDGETS:-3}
+      AI_FAKE: ${AI_FAKE:-1}
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      budgets:
+        condition: service_healthy

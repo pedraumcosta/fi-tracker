@@ -40,6 +40,20 @@ Project conventions are documented in [CLAUDE.md](CLAUDE.md) (identical to
 [AGENTS.md](AGENTS.md)). The design of the budgets feature is in
 [docs/budgets/plan.md](docs/budgets/plan.md) and [docs/adr/](docs/adr/).
 
+To run the whole app in containers, in production mode (the Node app, the
+budgets service and Postgres):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.stack.yml up --build
+```
+
+The settings it needs are listed at the top of `docker-compose.stack.yml`.
+
+For the budgets feature: [docs/budgets/demo.md](docs/budgets/demo.md) is the
+demo script, and [docs/budgets/notes.md](docs/budgets/notes.md) lists the
+design decisions, the known limitations and the existing defects found on
+the way.
+
 ## How we'd like you to work
 
 You're welcome — encouraged — to use AI coding agents. Treat the task as

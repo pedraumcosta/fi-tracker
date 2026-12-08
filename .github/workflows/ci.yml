@@ -1,7 +1,9 @@
 #
-# PRs: full check (typecheck, lint, unit, E2E against the production build).
-# Merges to main: same check, then build and push the Docker image to GHCR
-# tagged with the commit SHA. Deployment pulls a SHA-tagged image — see
+# PRs: full check (typecheck, lint and unit tests for the Node app; ruff,
+# mypy and pytest for the Python budgets service; E2E against the production
+# build with the budgets service running).
+# Merges to main: same check, then build and push both Docker images (the
+# app and the budgets service) to GHCR tagged with the commit SHA. Deployment pulls a SHA-tagged image — see
 # docs/runbooks/deploy.md; the deploy step itself is added once a hosting
 # provider is provisioned.
 
@@ -15,6 +17,23 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # The budgets service and the E2E run need a real Postgres
+    # (docs/adr/0005). Same image, credentials and port as
+    # docker-compose.yml, so the checks use their defaults.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: finance
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d finance"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -22,6 +41,11 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # uv installs Python 3.12 and the locked dependencies on first use.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: services/budgets/uv.lock
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install chromium --with-deps
       - run: pnpm run check
@@ -62,6 +86,19 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             APP_VERSION=${{ github.sha }}
+      - uses: docker/metadata-action@v5
+        id: meta-budgets
+        with:
+          images: ghcr.io/${{ github.repository }}-budgets
+          tags: |
+            type=sha,prefix=
+            type=raw,value=latest
+      - uses: docker/build-push-action@v6
+        with:
+          context: services/budgets
+          push: true
+          tags: ${{ steps.meta-budgets.outputs.tags }}
+          labels: ${{ steps.meta-budgets.outputs.labels }}
 
   # Deployment (staging on merge, manual promote to prod) is intentionally
   # not wired yet: no hosting provider is provisioned. When it is, add a
