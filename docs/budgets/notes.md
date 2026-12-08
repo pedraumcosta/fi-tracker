@@ -70,11 +70,15 @@ summary to read first.
 - **The end-to-end tests use today's date.** A run that crosses midnight UTC on the last day of
   a month could put a transaction in the wrong budget month. The window is a few seconds a month.
 
+## Verified in CI
+
+The workflow ran on GitHub: the full check (with the Postgres service and `uv`) and both image
+builds passed. The first run failed before reaching the checks, because `ubuntu-latest` is now
+Ubuntu 26.04 and the repository's Playwright cannot install Chromium there; the check job is
+pinned to Ubuntu 24.04. Upgrading Playwright is the longer-term fix.
+
 ## Not verified
 
-- **The CI workflow.** `.github/workflows/ci.yml` now has a Postgres service, `uv`, and a second
-  image build. The file parses, and the same commands pass locally, but the repository has no
-  remote, so the workflow itself has not run.
 - **Real email delivery.** The Resend provider is tested with a mock HTTP transport (request
   shape, idempotency key, a refused request and a network error). No email was sent through Resend.
 - **The container stack with real settings.** Both images build and all three containers become
