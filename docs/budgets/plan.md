@@ -284,7 +284,9 @@ ruff, mypy, pytest.
   - a scanned receipt counts toward a budget.
 - `tests/e2e/sidebar.spec.ts`: Budgets entry.
 - `package.json`: `dev` runs both processes; `check` also runs ruff, mypy and pytest.
-- `README.md`, `AGENTS.md`, `CLAUDE.md`: Python requirements and commands.
+- `README.md`: Python requirements and commands.
+- `AGENTS.md`, `CLAUDE.md`: self-verification wording and the identity check (see "Agent guidance
+  and setup").
 
 ### 12. Ship and write-up
 
@@ -300,6 +302,35 @@ Read-only `list_budgets` and `get_budget_status` on the Python service (official
 streamable HTTP), with the same token auth and tenant scoping, tests, and a short section in the
 ADR. Built in the Python service and not on the existing `/mcp` route, which has no
 authentication. Built only after steps 1–12 are green.
+
+## Agent guidance and setup
+
+`CLAUDE.md` and `AGENTS.md` are identical today and describe only the TypeScript side. The README
+asks candidates to keep their agent configuration and session history so they can be shown.
+
+What changes, and when:
+
+- **With step 7 (the Python service first exists)** — add a "Budgets service (Python)" section to
+  both files:
+  - where the code lives and how to run it (`uv`, not `pip`);
+  - the boundary: budget behaviour goes in Python; Node only proxies, and keeps export, account
+    deletion and category clean-up;
+  - Drizzle is the only migration tool; the Python table definitions must match (contract test);
+  - any new code that writes transactions must call the budget notification;
+  - every Python query filters by user;
+  - read `docs/adr/` and this plan before changing budgets.
+- **With step 7** — remove the pointer to `todo.md`, a file that does not exist in the repo.
+- **With step 7** — commit a `.claude/` directory with a project settings file that allows the
+  routine commands (`pnpm`, `uv`, `git status`/`diff`/`log`), so the setup is reproducible.
+  Machine-local settings stay ignored.
+- **With step 11 (tooling wired)** — update the self-verification section: `pnpm run check` also
+  runs Python lint, type check and tests. Add a check that the two files are still identical.
+
+Left as they are, and noted in the write-up: the references to an "e2e writing skill" and
+`playwright-cli`, which describe the original authors' setup.
+
+Session history: the README asks to keep it for the interview, not to commit it. It stays outside
+the repository; the commit history and `docs/` are the in-repo record of the workflow.
 
 ## Existing issues found but not fixed
 
