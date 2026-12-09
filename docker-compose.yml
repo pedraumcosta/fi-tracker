@@ -9,6 +9,9 @@
 services:
   db:
     image: postgres:16-alpine
+    # Come back after a Docker or machine restart. Without this the container
+    # stays stopped and the check fails at its first step.
+    restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres

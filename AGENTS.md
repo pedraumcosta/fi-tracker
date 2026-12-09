@@ -25,8 +25,8 @@ changing anything about budgets; `GLOSSARY.md` defines the terms.
 **Running it.** Use `uv`, never `pip`. The service and its tests need a real Postgres
 (`docs/adr/0005`); the default is the one in `docker-compose.yml`.
 
-- `docker compose up -d db` starts Postgres 16 on local port 54329.
-- `pnpm run dev` starts the Node app and the budgets service together (port 8787). `pnpm run dev:app` starts the Node app alone; the Budgets page then shows its "unavailable" state.
+- `docker compose up -d db` starts Postgres 16 on local port 54329. It restarts with Docker; run the command again if the check says no Postgres is reachable.
+- `pnpm run dev` starts the Node app and the budgets service together (ports 3000 and 8787). Stop them by port: `fuser -k 3000/tcp 8787/tcp`. A match on the process name (`pkill -f`) also matches the shell that runs it. `pnpm run dev:app` starts the Node app alone; the Budgets page then shows its "unavailable" state.
 - From `services/budgets/`: `uv run pytest`, `uv run ruff check .`, `uv run mypy`.
 - The Python tests create their own database, apply the SQL migrations from `drizzle/`, and drop it.
 - The E2E run starts both processes against a database of its own (`scripts/e2e-server.mjs`). Budget alert emails captured in that run are read from the service's test-only `GET /test/emails` (see `tests/e2e/budgets.spec.ts`).
@@ -38,7 +38,8 @@ changing anything about budgets; `GLOSSARY.md` defines the terms.
   page shows what the service answers. The Node app only proxies to the service. Node keeps what must run inside its own
   transactions: data export, account deletion and category clean-up.
 - **Drizzle is the only migration tool.** Change the schema in `src/db/schema.ts` and generate a
-  migration. Then update `services/budgets/src/budgets_service/tables.py` to match; the contract
+  migration with `pnpm exec drizzle-kit generate --name=<name>` (add `--custom` for a data-only
+  migration). `pnpm run db:generate -- --name=…` does not pass the name on. Then update `services/budgets/src/budgets_service/tables.py` to match; the contract
   test (`tests/test_schema_contract.py`) fails if they differ.
 - **The HTTP contract between the two processes is a file**: `services/budgets/contract.json`
   (error codes, response fields, the limit bound, an example response). After changing
