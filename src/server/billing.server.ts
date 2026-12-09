@@ -251,6 +251,7 @@ export async function processStripeEvent(
       // Grace period: mark past_due (still entitled) and let Stripe Smart
       // Retries run; the final downgrade arrives as subscription.deleted.
       if (!object.customer) return "unmatched";
+      // tenant-scope: Stripe webhook; the Stripe customer id identifies the row
       await db
         .update(schema.subscriptions)
         .set({ status: "past_due", updated_at: new Date() })

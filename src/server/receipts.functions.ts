@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { eq, and, asc, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "#/db";
-import { ownedCategoryIds } from "#/server/ownership.server";
+import { ownedCategoryIds, ownedEntityExists } from "#/server/ownership.server";
 import { checkBudgetAlertsAfter } from "#/server/alert-triggers.server";
 import { isEmailVerified, requireUserId } from "#/server/session";
 import { extractReceiptItems, type ReceiptExtraction } from "#/server/ai";
@@ -258,7 +258,11 @@ export const deleteReceipt = createServerFn({ method: "POST" })
     }
 
     // Delete receipt row
-    await db.delete(schema.receipts).where(eq(schema.receipts.id, receipt.id));
+    await db
+      .delete(schema.receipts)
+      .where(
+        and(eq(schema.receipts.id, receipt.id), eq(schema.receipts.user_id, userId)),
+      );
 
     return { success: true };
   });
@@ -407,6 +411,16 @@ export const saveReceiptAndLink = createServerFn({ method: "POST" })
       return { error: "Account does not exist" };
     }
 
+    // The transaction id comes from the client. It is checked before anything
+    // is written: the receipt row below carries it, and a check made after
+    // that insert left a receipt attached to another user's transaction.
+    if (
+      data.existingTransactionId &&
+      !(await ownedEntityExists("transaction", userId, data.existingTransactionId))
+    ) {
+      return { error: "Transaction not found" };
+    }
+
     // Validate suggested_parent_category if provided
     let parentId: string | null = null;
     if (data.suggested_parent_category) {
@@ -500,7 +514,9 @@ export const saveReceiptAndLink = createServerFn({ method: "POST" })
       await db
         .update(schema.receipts)
         .set({ transaction_id: data.existingTransactionId })
-        .where(eq(schema.receipts.id, receiptId));
+        .where(
+          and(eq(schema.receipts.id, receiptId), eq(schema.receipts.user_id, userId)),
+        );
 
       transaction = await db
         .select({
@@ -570,7 +586,9 @@ export const saveReceiptAndLink = createServerFn({ method: "POST" })
       await db
         .update(schema.receipts)
         .set({ transaction_id: txnId })
-        .where(eq(schema.receipts.id, receiptId));
+        .where(
+          and(eq(schema.receipts.id, receiptId), eq(schema.receipts.user_id, userId)),
+        );
 
       transaction = await db
         .select({
@@ -597,7 +615,9 @@ export const saveReceiptAndLink = createServerFn({ method: "POST" })
           schema.categories,
           eq(schema.transactions.category_id, schema.categories.id),
         )
-        .where(eq(schema.transactions.id, txnId))
+        .where(
+          and(eq(schema.transactions.id, txnId), eq(schema.transactions.user_id, userId)),
+        )
         .limit(1);
 
       if (transaction.length === 0) {
@@ -834,7 +854,12 @@ export const getReceiptWithItems = createServerFn({ method: "GET" })
       ? await db
           .select({ id: schema.categories.id, name: schema.categories.name, color: schema.categories.color })
           .from(schema.categories)
-          .where(inArray(schema.categories.id, categoryIds))
+          .where(
+            and(
+              inArray(schema.categories.id, categoryIds),
+              eq(schema.categories.user_id, userId),
+            ),
+          )
       : [];
 
     const categoryMap = new Map(categories.map((c) => [c.id, c]));

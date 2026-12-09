@@ -155,6 +155,7 @@ export const getTransactions = createServerFn({ method: "POST" })
 
     const whereClause = and(...conditions);
 
+    // tenant-scope: `whereClause` is built from the user id above
     const transactions = await db
       .select({
         id: schema.transactions.id,
@@ -195,6 +196,7 @@ export const getTransactions = createServerFn({ method: "POST" })
       .offset(pagination.page * pagination.limit);
 
     // Count total matching records
+    // tenant-scope: `whereClause` is built from the user id above
     const countResult = await db
       .select({ count: count() })
       .from(schema.transactions)
@@ -396,6 +398,7 @@ export const deleteTransaction = createServerFn({ method: "POST" })
     }
 
     // Find receipts for this transaction, then delete their items, then receipts
+    // tenant-scope: the transaction's owner is checked above; every receipt attached to it goes with it
     const associatedReceipts = await db
       .select({ id: schema.receipts.id })
       .from(schema.receipts)
@@ -407,6 +410,7 @@ export const deleteTransaction = createServerFn({ method: "POST" })
         .where(eq(schema.receipt_items.receipt_id, r.id));
     }
 
+    // tenant-scope: the transaction's owner is checked above; every receipt attached to it goes with it
     await db
       .delete(schema.receipts)
       .where(eq(schema.receipts.transaction_id, data.id));

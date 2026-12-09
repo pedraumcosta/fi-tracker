@@ -61,6 +61,7 @@ export async function consumeAuthToken(
 ): Promise<string | null> {
   const now = new Date();
 
+  // tenant-scope: the secret token identifies the row; the caller is not signed in yet
   const rows = await db
     .update(schema.auth_tokens)
     .set({ used_at: now })

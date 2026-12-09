@@ -133,6 +133,7 @@ Each is its own commit with a test, made before the budgets work because budgets
 | after a red CI run | The receipt page ignored the category the user picked and saved the suggested one, unless another field was changed afterwards (a stale save handler). It showed up as a budgets test failing now and then; a new test failed 5 of 5 before the fix |
 | after a second red CI run | The receipt scan read the user's categories without an order. The first top-level category is the suggested parent in test mode and the fallback parent with a real AI provider, so the suggestion depended on where Postgres stored the rows; about 1 run in 60 a test got another parent. The query is now ordered. My first fix for that test (wait and retry) was wrong and did not help |
 | after a second red CI run | Two unit-test files start an in-memory Postgres and apply every migration, which takes 3 to 5 s on a CI runner against Vitest's 5 s default; one run reached 5.2 s. Those two files now have a 30 s limit |
+| with the retrospective | A signed-in user could attach a receipt to another user's transaction: the receipt save checked the transaction's owner only after it had written the receipt row. The owner's transaction was then listed twice. Found by the new owner-filter guard (`tests/tenant-scope.test.ts`); a new end-to-end test failed before the fix |
 
 ## Existing issues found and not fixed
 

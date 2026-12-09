@@ -165,6 +165,60 @@ test.describe("Receipt Viewer", () => {
     await expect(page.getByText("Image Preview")).toBeHidden();
   });
 
+  test("a receipt cannot be linked to another user's transaction", async ({ page }) => {
+    // User A, the victim: one transaction with one receipt.
+    await scanAndSaveReceipt(page);
+    await page.goto("/transactions");
+    await page.getByTestId("view-receipt").click();
+    await expect(page).toHaveURL(/\/receipts\/view\/.+/);
+    const victimTransactionId = new URL(page.url()).pathname.split("/").pop()!;
+    const victimSession = await page.context().cookies();
+
+    // User B, the attacker, takes over the browser session and saves a
+    // receipt, so a second scan offers that transaction as a match.
+    const res = await page.request.post("/test-create-user?seed=defaults");
+    expect(res.ok()).toBe(true);
+    await scanAndSaveReceipt(page);
+    await page.goto("/transactions");
+    await page.getByTestId("view-receipt").click();
+    await expect(page).toHaveURL(/\/receipts\/view\/.+/);
+    const ownTransactionId = new URL(page.url()).pathname.split("/").pop()!;
+    expect(ownTransactionId).not.toBe(victimTransactionId);
+
+    await page.goto("/receipts/scan");
+    await page.getByTestId("file-input").setInputFiles(fixturePath("receipt-test.png"));
+    await expect(page.getByTestId("store-name-input")).toHaveValue("FAKE_STORE");
+    await expect(page.getByText("Matching transaction found")).toBeVisible();
+    await page.getByTestId("account-select").selectOption({ index: 1 });
+
+    // The page only offers B's own transactions, so the request is changed
+    // on its way out: B's transaction id becomes A's.
+    let tampered = false;
+    await page.route("**/*", async (route) => {
+      const body = route.request().postData();
+      if (route.request().method() === "POST" && body?.includes(ownTransactionId)) {
+        tampered = true;
+        await route.continue({
+          postData: body.replaceAll(ownTransactionId, victimTransactionId),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.getByTestId("save-receipt-btn").click();
+    await expect(page.getByText("Transaction not found")).toBeVisible();
+    expect(tampered).toBe(true);
+    await page.unroute("**/*");
+
+    // Back as A: nothing of B's is attached to A's transaction. Before the
+    // fix the receipt row was written first, so A's transaction was listed
+    // once per attached receipt.
+    await page.context().clearCookies();
+    await page.context().addCookies(victimSession);
+    await page.goto("/transactions");
+    await expect(page.getByTestId("view-receipt")).toHaveCount(1);
+  });
+
   test("displays receipt image in viewer", async ({ page }) => {
     // First create a receipt
     await scanAndSaveReceipt(page);

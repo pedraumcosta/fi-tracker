@@ -518,6 +518,7 @@ async function annotateDuplicates(
     .from(schema.transactions)
     .where(
       and(
+        eq(schema.transactions.user_id, userId),
         eq(schema.transactions.account_id, accountId),
         inArray(schema.transactions.source_ref, refs),
       ),
@@ -972,6 +973,7 @@ async function* streamConfirmImport(
       .from(schema.transactions)
       .where(
         and(
+          eq(schema.transactions.user_id, userId),
           eq(schema.transactions.account_id, data.accountId),
           inArray(
             schema.transactions.source_ref,
@@ -1204,7 +1206,12 @@ export const deleteImportBatch = createServerFn({ method: "POST" })
       const associatedReceipts = await db
         .select({ id: schema.receipts.id })
         .from(schema.receipts)
-        .where(inArray(schema.receipts.transaction_id, transactionIds));
+        .where(
+          and(
+            inArray(schema.receipts.transaction_id, transactionIds),
+            eq(schema.receipts.user_id, userId),
+          ),
+        );
       const receiptIds = associatedReceipts.map((r) => r.id);
       if (receiptIds.length > 0) {
         await db
@@ -1212,7 +1219,12 @@ export const deleteImportBatch = createServerFn({ method: "POST" })
           .where(inArray(schema.receipt_items.receipt_id, receiptIds));
         await db
           .delete(schema.receipts)
-          .where(inArray(schema.receipts.id, receiptIds));
+          .where(
+            and(
+              inArray(schema.receipts.id, receiptIds),
+              eq(schema.receipts.user_id, userId),
+            ),
+          );
       }
       await db
         .delete(schema.transactions)

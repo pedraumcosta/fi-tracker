@@ -100,6 +100,7 @@ export async function getDailySpendMicrousd(
   db: Db = defaultDb,
   now: Date = new Date(),
 ): Promise<number> {
+  // tenant-scope: all users on purpose; this is the service-wide daily AI spend
   const rows = await db
     .select({
       total: sql<number>`COALESCE(SUM(cost_estimate_microusd), 0)`.mapWith(

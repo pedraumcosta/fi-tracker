@@ -88,6 +88,7 @@ export async function getDashboardSummaryInternal(
   const whereClause = buildWhereClause(userId, filter);
 
   // Total income (positive amounts) and expenses (negative amounts)
+  // tenant-scope: `whereClause` is built from the user id above
   const totals = await db
     .select({
       // SUM over integers is bigint in Postgres (returned as a string) — map back to number.
@@ -101,6 +102,7 @@ export async function getDashboardSummaryInternal(
     totals[0] ?? { totalIncome: 0, totalExpenses: 0 };
 
   // Top spending categories (by absolute expense amount)
+  // tenant-scope: `whereClause` is built from the user id above
   const topCategories = await db
     .select({
       categoryId: schema.categories.id,
@@ -164,6 +166,7 @@ export async function getSpendingSankeyInternal(
   const accountWhere = filter.accountId
     ? and(eq(schema.accounts.user_id, userId), eq(schema.accounts.id, filter.accountId))
     : eq(schema.accounts.user_id, userId);
+  // tenant-scope: `accountWhere` is built from the user id above
   const accounts = await db
     .select({
       id: schema.accounts.id,
@@ -546,6 +549,7 @@ export async function getSpendingOverTimeInternal(
 
   // Monthly spending by category (expenses only)
   const monthExpr = sql<string>`to_char(${schema.transactions.date}, 'YYYY-MM')`;
+  // tenant-scope: `whereClause` is built from the user id above
   const monthlyData = await db
     .select({
       month: monthExpr,
@@ -574,6 +578,7 @@ export async function getSpendingOverTimeInternal(
     .orderBy(monthExpr);
 
   // Monthly income
+  // tenant-scope: `whereClause` is built from the user id above
   const monthlyIncome = await db
     .select({
       month: monthExpr,

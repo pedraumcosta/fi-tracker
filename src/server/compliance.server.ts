@@ -415,6 +415,7 @@ export async function purgeExpiredAiRawResponses(
   const cutoff = new Date(
     now.getTime() - AI_RAW_RESPONSE_RETENTION_DAYS * DAY_MS,
   );
+  // tenant-scope: retention job, all users on purpose
   const purged = await db
     .update(schema.receipts)
     .set({ ai_raw_response: null })

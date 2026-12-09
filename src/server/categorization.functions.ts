@@ -23,6 +23,7 @@ export const getTransactionCounts = createServerFn({ method: "POST" })
       conditions.push(isNull(schema.transactions.category_id));
     }
 
+    // tenant-scope: `conditions` starts with the user id filter above
     const countResult = await db
       .select({ count: sql`COUNT(*)` })
       .from(schema.transactions)
@@ -268,6 +269,7 @@ export const applyRuleToExisting = createServerFn({ method: "POST" })
       conditions.push(isNull(schema.transactions.category_id));
     }
 
+    // tenant-scope: `conditions` starts with the user id filter above
     const candidates = await db
       .select({
         id: schema.transactions.id,
@@ -344,6 +346,7 @@ export const reCategorizeTransactions = createServerFn({ method: "POST" })
       conditions.push(isNull(schema.transactions.category_id));
     }
 
+    // tenant-scope: `conditions` starts with the user id filter above
     const candidates = await db
       .select({
         id: schema.transactions.id,

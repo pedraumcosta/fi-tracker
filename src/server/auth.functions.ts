@@ -345,6 +345,7 @@ export const resetPassword = createServerFn({ method: "POST" })
 
     // Peek at the token first (without consuming it) so a password-policy
     // violation doesn't burn the single-use link.
+    // tenant-scope: the secret token identifies the row; the caller is not signed in yet
     const peeked = await db
       .select()
       .from(schema.auth_tokens)
