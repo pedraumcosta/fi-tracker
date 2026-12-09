@@ -93,6 +93,22 @@ accepted the email (`200 OK`), the service recorded one alert with spent and lim
 check sent nothing. This proves the request the service makes is one Resend accepts. Whether
 the message then reached the inbox is outside what the service can see and is not tested.
 
+## Verified by a scripted rehearsal of the demo
+
+On 2026-12-09 a script drove the dev app through the short path of
+[demo.md](demo.md): each page state, exactly one alert email, the same request id in the Node and
+Python logs, an AI assistant answering through the MCP tools (6 seconds), and the service-down
+state. It found three things the tests had not, all in what this work added:
+
+| Found | Fix |
+|---|---|
+| `pnpm run mcp:token` failed with a Python traceback unless `DATABASE_URL` was set; `pnpm run dev` has a default, this command had none | The command now has the same default, and a missing setting is one line, not a traceback |
+| The demo script said to show the service-down state with `pnpm run dev:app`, which uses the embedded database, where the demo user does not exist | `pnpm run dev --without-budgets` starts the Node app alone on the same database |
+| With `EMAIL_PROVIDER=resend` and a sender written as `Name address` (no angle brackets), Resend refused every alert with HTTP 422. The app behaved as designed (the transaction saved, the failure was logged, the alert is retried at the next change), but the mistake only showed at the first alert | Both processes now refuse to start with a malformed `EMAIL_FROM` when email is really sent |
+
+`pnpm run demo:reset --email …` was added for the same rehearsal: a clean local database with a
+verified user and the demo categories, in one command.
+
 ## After an architecture review
 
 A review of the budgets code for shallow modules and spread-out knowledge led to five changes,
@@ -135,6 +151,7 @@ Each is its own commit with a test, made before the budgets work because budgets
 | after a second red CI run | Two unit-test files start an in-memory Postgres and apply every migration, which takes 3 to 5 s on a CI runner against Vitest's 5 s default; one run reached 5.2 s. Those two files now have a 30 s limit |
 | with the retrospective | A signed-in user could attach a receipt to another user's transaction: the receipt save checked the transaction's owner only after it had written the receipt row. The owner's transaction was then listed twice. Found by the new owner-filter guard (`tests/tenant-scope.test.ts`); a new end-to-end test failed before the fix |
 | with the retrospective | `CLAUDE.md` and `AGENTS.md` referred to an "e2e writing skill" and a `playwright-cli` that are not in the repository. The agent guidance was rewritten ([docs/agent-harness.md](../agent-harness.md)), and a check now fails when it names a path that does not exist |
+| before the hand-in | Two receipt end-to-end tests asserted on the "Analyzing receipt..." state, which lasts only as long as the scan request; the fake AI answers at once. Run alone, the first failed 11 times in 30. The tests now hold that request until the state has been seen (100 passes) |
 
 ## Existing issues found and not fixed
 
@@ -144,6 +161,11 @@ Each is its own commit with a test, made before the budgets work because budgets
   exist in this copy.
 - **Dialogs log "Missing Description" accessibility warnings** in development on several
   existing pages.
+- **The unit-test run prints three things that look like failures and are not**, all from the
+  untouched copy: `ReferenceError: module is not defined` at start-up, React warnings about table
+  elements outside a table (`tests/unit/table.test.tsx` renders them alone), and "close timed out
+  after 10000ms" at the end, which adds ten seconds. On a Node newer than the pinned 22 there is
+  also a `DEP0205` deprecation warning. The run's result is the "Tests … passed" line.
 
 ## Accepted as they are
 

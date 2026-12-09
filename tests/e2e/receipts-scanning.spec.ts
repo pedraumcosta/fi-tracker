@@ -16,6 +16,27 @@ async function navigateToScanReceipt(page: Page) {
   ).toBeVisible();
 }
 
+/**
+ * The loading state lasts only as long as the scan request, and the fake AI
+ * answers at once, so a test that wants to see that state must hold the
+ * request (the POST whose body carries the image). Call the returned
+ * function to let it through.
+ */
+async function holdScanRequest(page: Page): Promise<() => void> {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (request.method() === "POST" && (request.postData() ?? "").includes("images")) {
+      await held;
+    }
+    await route.continue();
+  });
+  return release;
+}
+
 test.describe("Receipt Scanning", () => {
   test.beforeEach(async ({ page, signedInUser: _signedInUser }) => {
     await page.goto("/dashboard");
@@ -24,12 +45,15 @@ test.describe("Receipt Scanning", () => {
   test("uploads receipt and shows extracted data", async ({ page }) => {
     await navigateToScanReceipt(page);
 
+    const releaseScan = await holdScanRequest(page);
+
     // Upload a receipt image
     await page.getByTestId("file-input").setInputFiles(fixturePath("receipt-test.png"));
 
     // Should see loading spinner
     await expect(page.getByTestId("loading-spinner")).toBeVisible();
     await expect(page.getByText("Analyzing receipt...")).toBeVisible();
+    releaseScan();
 
     // After processing, should see extracted data
     await expect(page.getByTestId("loading-spinner")).toBeHidden();
@@ -61,12 +85,14 @@ test.describe("Receipt Scanning", () => {
 
   test("shows loading state during processing", async ({ page }) => {
     await navigateToScanReceipt(page);
+    const releaseScan = await holdScanRequest(page);
 
     // Upload image
     await page.getByTestId("file-input").setInputFiles(fixturePath("receipt-test.png"));
 
     // Verify loading spinner appears then disappears as results render
     await expect(page.getByTestId("loading-spinner")).toBeVisible();
+    releaseScan();
     await expect(page.getByTestId("loading-spinner")).toBeHidden();
     await expect(page.getByTestId("store-name-input")).toBeVisible();
   });

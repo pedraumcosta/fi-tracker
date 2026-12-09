@@ -13,9 +13,10 @@
 //   5. start the Node app (it applies the migrations at startup)
 //   6. on shutdown: stop both, drop the database
 //
-// The two servers write their logs to e2e-logs/servers.log, not to the test
-// output: a run logs about 3,000 lines, which buried the one failure that
-// mattered. If a server stops on its own, the end of the log is printed.
+// The build and the two servers write to e2e-logs/servers.log, not to the
+// test output: a run logs about 3,500 lines, which buried the one failure
+// that mattered. If the build fails or a server stops on its own, the end of
+// the log is printed.
 
 import { spawn } from "node:child_process";
 import { mkdirSync, openSync, readFileSync } from "node:fs";
@@ -120,7 +121,8 @@ function start(name, command, args, options) {
 
 function run(command, args, env) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: "inherit", env });
+    // Into the log file, like the servers: the build prints about 350 lines.
+    const child = spawn(command, args, { stdio: ["ignore", logFile, logFile], env });
     child.on("error", reject);
     child.on("exit", (code) =>
       code === 0 ? resolve() : reject(new Error(`${command} ${args.join(" ")} failed`)),
