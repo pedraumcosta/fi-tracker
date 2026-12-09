@@ -8,16 +8,25 @@ TanStack Query, Tailwind/shadcn UI and Paraglide i18n, with a Python
 
 ## About this submission
 
-[TASK.md](TASK.md) is done: monthly category budgets, with the new behaviour in a Python service
-(FastAPI, in `services/budgets/`) behind the existing app, because the brief asked for Python
-instead of Node.js.
+**In plain words:** a user can now set a monthly spending limit for a category, see how much is
+spent and left, see clearly when they are over, and get one email when that happens. The free
+plan allows three budgets; the fourth shows an upgrade prompt, because the ticket says budgets
+should drive Pro upgrades.
+
+**How:** [TASK.md](TASK.md) is done with the new behaviour in a Python service (FastAPI, in
+`services/budgets/`) behind the existing app, because the brief asked for Python instead of
+Node.js. The existing app stays the only thing the browser talks to.
 
 - All 8 acceptance criteria are met, and each has an end-to-end test
   (`tests/e2e/budgets.spec.ts`).
-- `pnpm run check` runs 330 unit tests, 187 Python tests and 174 end-to-end tests; CI runs the
+- `pnpm run check` runs 330 unit tests, 188 Python tests and 174 end-to-end tests; CI runs the
   same command on every push.
-- 13 defects and flaky tests in the existing code were fixed on the way, each in its own commit
-  with a test.
+- 13 problems in the existing code were fixed on the way, each in its own commit with a test:
+  7 product defects (in 3 of them one user could reach another user's data), 4 flaky tests,
+  1 container that could not store files, and 1 pair of stale references in the agent guidance.
+- What is **not** done or not verified is written down: see "Known limitations" and "Not
+  verified" in the notes. Three need a product decision before a launch: user time zones, mixed
+  currencies, and what happens to an alert whose email could not be sent.
 
 What to read, in this order:
 

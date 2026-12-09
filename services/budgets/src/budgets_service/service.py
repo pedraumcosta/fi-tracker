@@ -23,6 +23,9 @@ from budgets_service.domain import (
 )
 from budgets_service.schemas import BudgetList, BudgetOut, BudgetUsage
 
+# Postgres error class 23: integrity constraint violation.
+FOREIGN_KEY_VIOLATION = "23503"
+
 
 def _max_budgets(plan: str, free_max_budgets: int) -> int | None:
     return None if plan == "pro" else free_max_budgets
@@ -118,8 +121,12 @@ def create_budget(
             now=now,
         )
     except IntegrityError as exc:
-        # The unique key (user, category) is the last line of defence should
-        # anything bypass the lock above.
+        # Two constraints can refuse the insert. The foreign key: the Node app
+        # deleted the category after the check above. The unique key
+        # (user, category): the last line of defence should anything bypass
+        # the lock above.
+        if getattr(exc.orig, "sqlstate", None) == FOREIGN_KEY_VIOLATION:
+            raise errors.category_not_found() from exc
         raise errors.budget_exists() from exc
     return budget_id
 

@@ -149,7 +149,7 @@ Both processes refuse to start if `EMAIL_FROM` is not an address or `Name <addre
 pnpm run check
 ```
 
-Typecheck, lint and 330 unit tests for the Node app; ruff, strict mypy and 187 tests for the
+Typecheck, lint and 330 unit tests for the Node app; ruff, strict mypy and 188 tests for the
 Python service; 174 end-to-end tests, 21 of them for budgets, run against the built app and the
 budgets service on a database created for the run.
 

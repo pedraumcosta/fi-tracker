@@ -6,6 +6,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from budgets_service import repo
+
 from .conftest import Clock, CreateBudget, World, auth
 
 
@@ -391,3 +393,21 @@ class TestTenancy:
         create_budget(alice, alices, 500_00)
 
         assert only_budget(client, alice)["spent_minor"] == 0
+
+
+def test_a_category_deleted_during_creation_is_reported_as_not_found(
+    client: TestClient, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The Node app can delete the category between the check and the insert.
+    # The insert then fails on the foreign key, which is not "budget exists".
+    user = world.user()
+    monkeypatch.setattr(repo, "category_exists", lambda *_: True)
+
+    response = client.post(
+        "/budgets",
+        json={"category_id": "a-category-that-was-just-deleted", "limit_minor": 100_00},
+        headers=auth(user),
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "category_not_found"

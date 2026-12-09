@@ -42,8 +42,14 @@ summary to read first.
 
 ## Known limitations
 
-- **Months are UTC.** The app has no user time zone. A purchase late on the last evening of a
-  month, west of UTC, counts toward the next month.
+- **Months are UTC.** The app has no user time zone. Transactions carry a calendar date; only
+  "now" is read in UTC. So west of UTC the page turns to the new month a few hours early: at
+  22:00 on 30 November in São Paulo it already shows December. A purchase dated 30 November made
+  after that still belongs to November, which is no longer shown and no longer checked, so it
+  can put November over budget with no email. East of UTC the page turns late by the same hours.
+- **A transaction dated in a future month is not checked when that month arrives.** It counts
+  from the first day of its month, but the alert check runs on a change, not on a date. The
+  email goes out at the user's next change in that month. This is the cost of having no timer.
 - **Currencies are summed together.** Spending is added across accounts whatever their
   currency, as on the dashboard, and shown with the dashboard's currency label. The alert email
   shows amounts without a currency code for this reason.
@@ -67,6 +73,20 @@ summary to read first.
   only, and expires within 24 hours, but it cannot be revoked earlier. Real per-user access
   (OAuth or revocable tokens) is a feature of its own; until then the endpoint is not served in
   production.
+- **The email is sent while a database connection is held** (ADR 0002), for at most 5 seconds,
+  and the service has a pool of 10 connections. A provider that is slow for minutes would use
+  them up: the Budgets page would then show "unavailable" and saves would take up to 3 seconds
+  longer, until the provider recovers. The fix at scale is an outbox and a worker.
+- **Deleting a category in the seconds its alert is being sent can fail.** The service holds an
+  uncommitted alert row for that category during the send; the Node app's delete does not see
+  it, waits, and then fails on the foreign key. Deleting again works. Found by reading, not
+  reproduced; the fix is to lock the category rows first in the delete.
+- **Only `NODE_ENV=production` is production**, as in the Node app. Any other value (a staging
+  box, for example) is treated as development: the published development secret is accepted and
+  the MCP endpoint is served. A deployment that is not production must set its own
+  `BUDGETS_SERVICE_SECRET` and keep port 8787 private.
+- **The MCP token and the service token are signed with the same secret.** Their audiences keep
+  one from being used as the other by mistake, not by someone who holds the secret.
 - **Local development needs Postgres.** `pnpm run dev` no longer uses the embedded database in
   `./data/pg`; data there is not migrated.
 - **The end-to-end tests use today's date.** A run that crosses midnight UTC on the last day of
@@ -108,6 +128,21 @@ state. It found three things the tests had not, all in what this work added:
 
 `pnpm run demo:reset --email …` was added for the same rehearsal: a clean local database with a
 verified user and the demo categories, in one command.
+
+## Verified by two cold reads
+
+On 2026-12-09 two agents that had seen none of this work read the repository: one as a sceptical
+senior engineer, one as a non-technical client. Both were asked what they would probe.
+
+- **One defect, fixed:** when the Node app deleted a category between the service's check and its
+  insert, the service answered "a budget already exists" (409) for what is "category not found"
+  (404). A test failed before the fix.
+- **One sentence in these notes was wrong** (which month a late purchase west of UTC belongs to)
+  and is corrected above.
+- **Five limits were not written down** and now are: the future-dated transaction, the connection
+  held during the send, the category deleted mid-send, what counts as production, and the shared
+  signing secret.
+- **The count of "defects fixed" was loose.** The README now says what the thirteen are.
 
 ## After an architecture review
 
@@ -174,7 +209,9 @@ outside the ticket.
 
 | Point | Why it stays |
 |---|---|
-| A missed notification is not retried by itself | A fix is an outbox or a timer, which reverses the "no timer" decision (ADR 0002) |
+| A missed notification is not retried by itself; a future-dated transaction is not checked when its month arrives; a slow email provider can use up the connection pool | One fix covers all three: an outbox and a worker, or a timer, which reverses the "no timer" decision (ADR 0002) |
+| Deleting a category while its alert is being sent can fail once | A window of at most 5 seconds; the fix needs a test against two real connections |
+| Anything but `NODE_ENV=production` is treated as development; one secret signs both kinds of token | The existing app's convention; separate secrets and an explicit switch belong with real MCP authentication |
 | UTC months, summed currencies, current month only, receipt items not split | Each needs a product rule the app does not have yet |
 | A budget's category cannot be edited, only its limit | Remove and add does the same |
 | MCP token cannot be revoked; endpoint absent in production | Real per-user access is a feature of its own |
