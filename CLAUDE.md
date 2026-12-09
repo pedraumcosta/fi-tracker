@@ -41,10 +41,11 @@ changing anything about budgets; `GLOSSARY.md` defines the terms.
   test (`tests/test_schema_contract.py`) fails if they differ.
 - **Every Python query filters by user id.** The user id comes only from the verified service
   token, never from a request body or path.
-- **New code that writes transactions, or changes a transaction's category or a category's
-  parent, must call the budget notification** after its own commit (`docs/adr/0002`). A missed
-  call site means late or missing over-budget emails. Email verification calls it too, because
-  alerts go only to verified addresses.
+- **Code that writes transactions or changes categories reports it** with
+  `checkBudgetAlertsAfter(userId, trigger)` from `src/server/alert-triggers.server.ts`, after its
+  own commit (`docs/adr/0002`). That module lists every trigger and decides which ones need an
+  alert check; deletes are listed as "skip". `tests/alert-triggers.test.ts` fails when a write
+  has no report. For a new kind of change, add a trigger there first.
 - **Reads never send email.**
 - **The MCP endpoint (`/mcp` on the service) is read-only** and exists only outside production.
   Its tools call the same `service` functions as the HTTP API and take the user id from their

@@ -68,8 +68,11 @@ Accepted trade-offs:
 - **An email can be missed** if a notification is lost or a send fails, and the user makes no
   further transaction or budget change that month. Failures are logged with the request id.
 - **A database transaction stays open during the send.** The send has a short timeout to bound it.
-- **New code that writes transactions must call the notification.** A missed call site means late
-  or missing alerts; the end-to-end tests cover the existing sites.
+- **New code that writes transactions must report the change.** A missed report means late or
+  missing alerts. Reports go through one module (`src/server/alert-triggers.server.ts`), which
+  lists every trigger and whether it needs a check. A guard test fails when a write to
+  transactions or categories has no report, and the end-to-end tests assert the email for every
+  trigger that can raise spending.
 
 ## When to revisit
 

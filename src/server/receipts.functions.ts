@@ -3,7 +3,7 @@ import { eq, and, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "#/db";
 import { ownedCategoryIds } from "#/server/ownership.server";
-import { notifyBudgetsChanged } from "#/server/budgets-client.server";
+import { checkBudgetAlertsAfter } from "#/server/alert-triggers.server";
 import { isEmailVerified, requireUserId } from "#/server/session";
 import { extractReceiptItems, type ReceiptExtraction } from "#/server/ai";
 import {
@@ -591,7 +591,7 @@ export const saveReceiptAndLink = createServerFn({ method: "POST" })
       }
       transaction = transaction[0];
     }
-    await notifyBudgetsChanged(userId);
+    await checkBudgetAlertsAfter(userId, "receipt_saved");
 
     return {
       success: true,

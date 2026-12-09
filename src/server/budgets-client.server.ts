@@ -303,9 +303,9 @@ export function deleteBudget(
 
 /**
  * Tell the budgets service that the user's spending may have changed, so it
- * can send over-budget alerts (docs/adr/0002). Call it after the write has
- * committed, from every place that creates transactions or changes a
- * transaction's amount, date or category, or a category's parent.
+ * can send over-budget alerts (docs/adr/0002). This is the transport only:
+ * handlers do not call it. They report their change to
+ * `checkBudgetAlertsAfter` (alert-triggers.server.ts), which decides.
  *
  * It never throws and never fails the caller's write: every problem is
  * logged and swallowed. Users without a budget cost one indexed lookup and

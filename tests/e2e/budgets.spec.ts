@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { strFromU8, unzipSync } from "fflate";
@@ -536,9 +537,9 @@ test.describe("Budgets", () => {
     expect(emails.map((e) => e.subject)).toEqual(["You are over your Health budget"]);
   });
 
-  test("a scanned receipt counts toward the budget of its category", async ({
+  test("a scanned receipt counts toward the budget of its category and sends the email", async ({
     page,
-    signedInUser: _signedInUser,
+    signedInUser,
   }) => {
     await openBudgets(page);
     await addBudget(page, "Groceries", "30");
@@ -558,6 +559,118 @@ test.describe("Budgets", () => {
     const row = budgetRow(page, "Groceries");
     await expect(row.getByTestId("budget-spent")).toHaveText("36.99 PLN");
     await expect(row.getByTestId("budget-state")).toHaveText("Over budget by 6.99 PLN");
+    expect(await alertEmails(page, signedInUser.username)).toHaveLength(1);
+  });
+
+  // Every way spending can rise must end in the email (docs/adr/0002). The
+  // tests above cover adding a transaction, deleting a category with
+  // reassignment, a scanned receipt and email verification; these cover the
+  // rest. tests/alert-triggers.test.ts guards that each write reports at all.
+  test.describe("the email is sent whichever way spending rises", () => {
+    test("editing a transaction's amount", async ({ page, signedInUser }) => {
+      await openBudgets(page);
+      await addBudget(page, "Shopping", "100");
+      await addTransaction(page, { description: "Edit Me Up", amount: "80", category: "Shopping" });
+      expect(await alertEmails(page, signedInUser.username)).toHaveLength(0);
+
+      await page
+        .getByRole("table")
+        .getByTestId("transaction-row")
+        .filter({ hasText: "Edit Me Up" })
+        .getByTestId("edit-transaction")
+        .click();
+      const modal = page.getByRole("dialog", { name: "Edit Transaction" });
+      await modal.getByRole("spinbutton", { name: "Amount", exact: true }).fill("150.00");
+      await modal.getByRole("button", { name: "Save Changes" }).click();
+      await expect(modal).toBeHidden();
+
+      const emails = await alertEmails(page, signedInUser.username);
+      expect(emails.map((e) => e.subject)).toEqual(["You are over your Shopping budget"]);
+    });
+
+    test("moving a category under a budgeted parent", async ({ page, signedInUser }) => {
+      await page.goto("/categories");
+      await page.getByRole("button", { name: "Add Category" }).click();
+      await page.getByLabel("Name").fill("Zeta Loose");
+      await page.getByRole("button", { name: "Create Category" }).click();
+      await expect(page.locator("main").getByText("Zeta Loose")).toBeVisible();
+
+      await openBudgets(page);
+      await addBudget(page, "Shopping", "100");
+      await addTransaction(page, { description: "Loose", amount: "150", category: "Zeta Loose" });
+      expect(await alertEmails(page, signedInUser.username)).toHaveLength(0);
+
+      await page.goto("/categories");
+      await page
+        .getByTestId("category-row")
+        .filter({ hasText: "Zeta Loose" })
+        .getByTestId("edit-category")
+        .click();
+      await page.getByLabel("Parent Category").selectOption({ label: "Shopping" });
+      await page.getByRole("button", { name: "Save Changes" }).click();
+      await expect(page.getByRole("heading", { name: "Edit" })).toBeHidden();
+
+      const emails = await alertEmails(page, signedInUser.username);
+      expect(emails.map((e) => e.subject)).toEqual(["You are over your Shopping budget"]);
+    });
+
+    test("importing a statement", async ({ page, signedInUser }, testInfo) => {
+      await openBudgets(page);
+      await addBudget(page, "Groceries", "100");
+
+      // A statement dated today: the seeded BIEDRONKA rule files it under Groceries.
+      const csv = testInfo.outputPath("statement.csv");
+      fs.writeFileSync(
+        csv,
+        `Date,Amount,Description,Category\n${TODAY},-150.00,BIEDRONKA 1234 WROCLAW,\n`,
+      );
+      await page.getByRole("link", { name: "Import" }).click();
+      await page.getByTestId("file-input").setInputFiles(csv);
+      await expect(page.getByRole("combobox", { name: "Date" })).toBeVisible();
+      await page.getByTestId("continue-to-account").click();
+      await page.getByRole("combobox", { name: "Account" }).selectOption({ label: "Main (PLN)" });
+      await page.getByTestId("continue-to-preview").click();
+      await page.getByRole("button", { name: "Confirm Import" }).click();
+      await expect(page.getByTestId("import-summary")).toBeVisible();
+
+      const emails = await alertEmails(page, signedInUser.username);
+      expect(emails.map((e) => e.subject)).toEqual(["You are over your Groceries budget"]);
+    });
+
+    test("a new rule that categorizes existing transactions", async ({ page, signedInUser }) => {
+      await openBudgets(page);
+      await addBudget(page, "Shopping", "100");
+      await addTransaction(page, { description: "QZX Outfitters 77", amount: "150", category: "" });
+      expect(await alertEmails(page, signedInUser.username)).toHaveLength(0);
+
+      await page.goto("/categorization");
+      await page.getByTestId("add-rule").click();
+      await page.getByTestId("rule-pattern").fill("QZX Outfitters");
+      await page.getByRole("combobox", { name: "Category" }).selectOption({ label: "Shopping" });
+      await page.getByTestId("rule-save").click();
+      await expect(page.getByTestId("rule-form")).toBeHidden();
+
+      const emails = await alertEmails(page, signedInUser.username);
+      expect(emails.map((e) => e.subject)).toEqual(["You are over your Shopping budget"]);
+    });
+
+    test("re-categorizing uncategorized transactions", async ({ page, signedInUser }) => {
+      await openBudgets(page);
+      await addBudget(page, "Groceries", "100");
+      // Uncategorized, but it matches the seeded BIEDRONKA rule.
+      await addTransaction(page, { description: "BIEDRONKA 4321", amount: "150", category: "" });
+      expect(await alertEmails(page, signedInUser.username)).toHaveLength(0);
+
+      await page.goto("/categorization");
+      await page.getByTestId("re-categorize-btn").click();
+      await expect(page.getByTestId("recategorize-modal")).toBeVisible();
+      await page.getByTestId("recat-mode-uncategorized").check();
+      await page.getByTestId("recategorize-run").click();
+      await expect(page.getByTestId("recategorize-result")).toBeVisible();
+
+      const emails = await alertEmails(page, signedInUser.username);
+      expect(emails.map((e) => e.subject)).toEqual(["You are over your Groceries budget"]);
+    });
   });
 
   test("the data export contains budgets", async ({ page, signedInUser: _signedInUser }) => {

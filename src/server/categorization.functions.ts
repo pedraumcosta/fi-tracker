@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "#/db";
-import { notifyBudgetsChanged } from "#/server/budgets-client.server";
+import { checkBudgetAlertsAfter } from "#/server/alert-triggers.server";
 import { isEmailVerified, requireUserId } from "#/server/session";
 import { matchRule, type RuleRow } from "#/server/imports.functions";
 import { categorizeDescription, isAIVisible } from "#/server/ai";
@@ -293,7 +293,7 @@ export const applyRuleToExisting = createServerFn({ method: "POST" })
         );
       updated++;
     }
-    if (updated > 0) await notifyBudgetsChanged(userId);
+    if (updated > 0) await checkBudgetAlertsAfter(userId, "rule_applied");
     return { success: true, updated };
   });
 
@@ -493,7 +493,9 @@ export const reCategorizeTransactions = createServerFn({ method: "POST" })
       }));
       await db.insert(schema.categorization_rules).values(aiRulesInsert);
     }
-    if (updated > 0 || aiCategorized > 0) await notifyBudgetsChanged(userId);
+    if (updated > 0 || aiCategorized > 0) {
+      await checkBudgetAlertsAfter(userId, "transactions_recategorized");
+    }
 
     return { updated, aiCategorized, skipped };
   });
