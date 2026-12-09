@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import { m } from "#/paraglide/messages";
 import { cn } from "#/lib/utils";
-import { formatMoney, parseAmountToMinor } from "#/lib/money";
+import { formatMoney } from "#/lib/money";
 import { EditButton, DeleteButton } from "#/components/ui/action-buttons";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
@@ -35,18 +35,25 @@ import {
   updateBudget,
   deleteBudget,
 } from "#/server/budgets.functions";
-import { MAX_LIMIT_MINOR, type BudgetErrorCode } from "#/lib/budgets-contract";
+import type { BudgetErrorCode } from "#/lib/budgets-contract";
+import {
+  addState,
+  categoryOptions,
+  checkForm,
+  deleteOutcome,
+  monthLabel,
+  parentCategoryIds,
+  rowView,
+  type FormProblem,
+} from "#/lib/budgets-view";
 import { getCategories } from "#/server/categories.functions";
 
 export const Route = createFileRoute("/_authed/budgets")({
   component: BudgetsPage,
 });
 
-type BudgetsResponse = Awaited<ReturnType<typeof getBudgets>>;
-type BudgetList = Exclude<BudgetsResponse, { error: string }>;
+type BudgetList = Extract<Awaited<ReturnType<typeof getBudgets>>, { ok: true }>["data"];
 type Budget = BudgetList["budgets"][number];
-type CategoryRow =
-  ReturnType<typeof getCategories> extends Promise<(infer T)[]> ? T : never;
 
 
 const BUDGETS_QUERY_KEY = ["budgets"] as const;
@@ -56,16 +63,6 @@ const CATEGORIES_QUERY_KEY = ["categories"] as const;
  * summed across accounts regardless of their currency (docs/adr/0004). */
 function money(minor: number): string {
   return formatMoney(minor, m.analytics_currency());
-}
-
-/** "2026-12" → "December 2026". The budget month is a UTC calendar month. */
-function monthLabel(month: string): string {
-  const [year, monthNumber] = month.split("-").map(Number);
-  return new Intl.DateTimeFormat("en", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(year, monthNumber - 1, 1)));
 }
 
 /** A localized message for every error code. The type makes this complete:
@@ -82,24 +79,15 @@ const ERROR_MESSAGES: Record<BudgetErrorCode, (limit?: number) => string> = {
   unauthorized: () => m.budgets_error_generic(),
 };
 
-function errorMessage(code: BudgetErrorCode | undefined, limit?: number): string {
-  return code ? ERROR_MESSAGES[code](limit) : m.budgets_error_generic();
+function errorMessage(code: BudgetErrorCode, limit?: number): string {
+  return ERROR_MESSAGES[code](limit);
 }
 
-/** "Food › Groceries" for a sub-category, so equal names stay distinguishable. */
-function categoryPath(category: CategoryRow, byId: Map<string, CategoryRow>): string {
-  const names = [category.name];
-  const seen = new Set([category.id]);
-  let parentId = category.parent_id;
-  while (parentId && !seen.has(parentId)) {
-    const parent = byId.get(parentId);
-    if (!parent) break;
-    seen.add(parentId);
-    names.unshift(parent.name);
-    parentId = parent.parent_id;
-  }
-  return names.join(" › ");
-}
+const FORM_PROBLEMS: Record<FormProblem, () => string> = {
+  category_required: () => m.budgets_error_category_required(),
+  limit_invalid: () => m.budgets_error_limit_invalid(),
+  limit_too_large: () => m.budgets_error_limit_too_large(),
+};
 
 // --- Budget row ---
 
@@ -114,8 +102,9 @@ function BudgetRow({
   onEdit: (budget: Budget) => void;
   onDelete: (budget: Budget) => void;
 }) {
-  const isOver = budget.state === "over";
-  const isNear = budget.state === "near_limit";
+  const view = rowView(budget);
+  const isOver = view.tone === "over";
+  const isNear = view.tone === "near_limit";
 
   return (
     <li
@@ -134,7 +123,7 @@ function BudgetRow({
         {/* State as text, not only as colour. */}
         {isOver ? (
           <Badge variant="destructive" data-testid="budget-state">
-            {m.budgets_state_over({ amount: money(-budget.leftMinor) })}
+            {m.budgets_state_over({ amount: money(view.overByMinor) })}
           </Badge>
         ) : isNear ? (
           <Badge
@@ -166,7 +155,7 @@ function BudgetRow({
         })}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={Math.min(budget.percentUsed, 100)}
+        aria-valuenow={view.barPercent}
         aria-valuetext={`${budget.percentUsed}%`}
         className="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted"
       >
@@ -175,7 +164,7 @@ function BudgetRow({
             "h-full rounded-full transition-[width]",
             isOver ? "bg-destructive" : isNear ? "bg-amber-500" : "bg-primary",
           )}
-          style={{ width: `${Math.min(budget.percentUsed, 100)}%` }}
+          style={{ width: `${view.barPercent}%` }}
         />
       </div>
 
@@ -246,21 +235,13 @@ function BudgetForm({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingBudget && !categoryId) {
-      setValidationError(m.budgets_error_category_required());
-      return;
-    }
-    const limitMinor = parseAmountToMinor(limit);
-    if (limitMinor === null || limitMinor <= 0) {
-      setValidationError(m.budgets_error_limit_invalid());
-      return;
-    }
-    if (limitMinor > MAX_LIMIT_MINOR) {
-      setValidationError(m.budgets_error_limit_too_large());
+    const check = checkForm({ editing: editingBudget !== null, categoryId, limit });
+    if (!check.ok) {
+      setValidationError(FORM_PROBLEMS[check.problem]());
       return;
     }
     setValidationError(null);
-    onSubmit({ categoryId, limitMinor });
+    onSubmit({ categoryId, limitMinor: check.limitMinor });
   };
 
   return (
@@ -406,23 +387,14 @@ function BudgetsPage() {
   const [deleting, setDeleting] = useState<Budget | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const unavailable = isError || (data !== undefined && "error" in data);
-  const list: BudgetList | null =
-    data !== undefined && !("error" in data) ? data : null;
+  const unavailable = isError || (data !== undefined && !data.ok);
+  const list: BudgetList | null = data?.ok ? data.data : null;
   const budgets = list?.budgets ?? [];
   const usage = list?.usage ?? null;
 
-  const categoriesById = new Map(categories.map((c) => [c.id, c]));
-  const parentIds = new Set(categories.map((c) => c.parent_id).filter(Boolean));
-  const budgetedCategoryIds = new Set(budgets.map((b) => b.categoryId));
-  const categoryOptions = categories
-    .filter((c) => !budgetedCategoryIds.has(c.id))
-    .map((c) => ({ id: c.id, label: categoryPath(c, categoriesById) }))
-    .sort((a, b) => a.label.localeCompare(b.label));
-
-  const atCap = usage !== null && usage.max !== null && usage.count >= usage.max;
-  const overCap = usage !== null && usage.max !== null && usage.count > usage.max;
-  const canAdd = list !== null && !atCap && categoryOptions.length > 0;
+  const parentIds = parentCategoryIds(categories);
+  const options = categoryOptions(categories, budgets);
+  const { atCap, overCap, canAdd } = addState(usage, options.length);
 
   const closeForm = () => {
     setIsFormOpen(false);
@@ -439,12 +411,8 @@ function BudgetsPage() {
             limitMinor: input.limitMinor,
           })
         : await createMutation.mutateAsync(input);
-      if ("error" in result) {
-        const limit =
-          "limit" in result && typeof result.limit === "number"
-            ? result.limit
-            : undefined;
-        setFormError(errorMessage(result.code, limit));
+      if (!result.ok) {
+        setFormError(errorMessage(result.code, result.limit));
         return;
       }
       closeForm();
@@ -457,13 +425,12 @@ function BudgetsPage() {
     if (!deleting) return;
     setDeleteError(null);
     try {
-      const result = await deleteMutation.mutateAsync({ id: deleting.id });
-      // A budget that is already gone is what the user asked for.
-      if ("error" in result && result.code !== "budget_not_found") {
-        setDeleteError(errorMessage(result.code));
+      const outcome = deleteOutcome(await deleteMutation.mutateAsync({ id: deleting.id }));
+      if (!outcome.done) {
+        setDeleteError(errorMessage(outcome.code));
         return;
       }
-      if ("error" in result) invalidate();
+      if (outcome.refresh) invalidate();
       setDeleting(null);
     } catch {
       setDeleteError(m.budgets_error_generic());
@@ -561,7 +528,7 @@ function BudgetsPage() {
               </p>
             ) : (
               !atCap &&
-              categoryOptions.length === 0 && (
+              options.length === 0 && (
                 <p className="text-sm text-muted-foreground">
                   {m.budgets_all_budgeted()}
                 </p>
@@ -604,7 +571,7 @@ function BudgetsPage() {
       <BudgetForm
         isOpen={isFormOpen}
         editingBudget={editingBudget}
-        categoryOptions={categoryOptions}
+        categoryOptions={options}
         isSubmitting={createMutation.isPending || updateMutation.isPending}
         error={formError}
         onClose={closeForm}
