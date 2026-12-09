@@ -1186,7 +1186,7 @@ function TransactionsPage() {
     setEditingTransaction(result);
     setIsFormOpen(true);
     setFormError(null);
-  }, []);
+  }, [getTransactionByIdFn]);
 
   // Handle form submit (create or update)
   const handleFormSubmit = async (data: TransactionFormData) => {

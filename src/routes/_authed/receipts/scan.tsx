@@ -154,6 +154,10 @@ export const Route = createFileRoute("/_authed/receipts/scan")({
 
 const AI_USAGE_QUERY_KEY = ["ai-usage"] as const;
 
+// One empty list for "not loaded yet", so hooks that depend on these lists do
+// not see a new array on every render.
+const NONE: never[] = [];
+
 function ReceiptScanPage() {
   const scanReceiptFn = useServerFn(scanReceipt);
   const getAiUsageFn = useServerFn(getAiUsage);
@@ -207,8 +211,8 @@ function ReceiptScanPage() {
   });
 
   // Build category tree for dropdowns
-  const categories = categoriesQuery.data ?? [];
-  const accounts = accountsQuery.data ?? [];
+  const categories = categoriesQuery.data ?? NONE;
+  const accounts = accountsQuery.data ?? NONE;
 
   // Calculate items total (integer minor units)
   const itemsTotal = items.reduce(
@@ -312,7 +316,7 @@ function ReceiptScanPage() {
         setUploading(false);
       }
     },
-    [scanReceiptFn, queryClient, aiUsageQuery.data?.scansLimit],
+    [scanReceiptFn, queryClient, aiUsageQuery.data?.scansLimit, categories],
   );
 
   const onFileInput = useCallback(
@@ -409,7 +413,7 @@ function ReceiptScanPage() {
     if (result && editedDate && editedTotal > 0 && !transactionSuggestion) {
       refreshTransactionMatch();
     }
-  }, [result, editedDate, editedTotal]);
+  }, [result, editedDate, editedTotal, transactionSuggestion, refreshTransactionMatch]);
 
   // Declared before handleSave, which reads it: it must be in that
   // callback's dependencies, or saving sends the suggested category and not
