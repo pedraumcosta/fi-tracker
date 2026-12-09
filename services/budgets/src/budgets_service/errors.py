@@ -4,15 +4,28 @@ The Node app maps `code` to a localized message, so codes are part of the
 contract between the two processes; `message` is for logs and debugging.
 """
 
-from typing import Any
+from typing import Any, Literal, get_args
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+# Every code this service can answer with. The list is part of the contract
+# with the Node app (contract.py, contract.json): adding one here fails the
+# contract tests on both sides until the Node app knows it too.
+ErrorCode = Literal[
+    "unauthorized",
+    "budget_not_found",
+    "category_not_found",
+    "budget_exists",
+    "budget_limit_reached",
+    "validation_error",
+]
+ERROR_CODES: tuple[str, ...] = get_args(ErrorCode)
+
 
 class ApiError(Exception):
-    def __init__(self, status: int, code: str, message: str, **extra: Any) -> None:
+    def __init__(self, status: int, code: ErrorCode, message: str, **extra: Any) -> None:
         super().__init__(message)
         self.status = status
         self.code = code
@@ -47,7 +60,7 @@ def budget_limit_reached(limit: int) -> ApiError:
     )
 
 
-def _body(code: str, message: str, **extra: Any) -> dict[str, Any]:
+def _body(code: ErrorCode, message: str, **extra: Any) -> dict[str, Any]:
     return {"error": {"code": code, "message": message, **extra}}
 
 

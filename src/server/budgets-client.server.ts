@@ -1,6 +1,14 @@
 import { createHmac } from "node:crypto";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 import { db as defaultDb, schema } from "#/db";
+import {
+  BUDGET_STATES,
+  PLANS,
+  SERVICE_ERROR_CODES,
+  type BudgetErrorCode,
+  type BudgetState,
+} from "#/lib/budgets-contract";
 import { env } from "#/server/env";
 import { getLogger } from "#/server/logger";
 import { getRequestContext } from "#/server/request-context";
@@ -58,7 +66,7 @@ export function mintServiceToken(
   return `${header}.${payload}.${signature}`;
 }
 
-export type BudgetState = "ok" | "near_limit" | "over";
+export type { BudgetErrorCode, BudgetState };
 
 export interface Budget {
   id: string;
@@ -79,31 +87,14 @@ export interface BudgetList {
   month: string;
   budgets: Budget[];
   usage: {
-    plan: "free" | "pro";
+    plan: (typeof PLANS)[number];
     count: number;
     /** Budgets the plan allows; null = unlimited. */
     max: number | null;
   };
 }
 
-/** Stable codes the UI localizes. The first six come from the service. */
-export type BudgetErrorCode =
-  | "unauthorized"
-  | "budget_not_found"
-  | "category_not_found"
-  | "budget_exists"
-  | "budget_limit_reached"
-  | "validation_error"
-  | "service_unavailable";
-
-const KNOWN_CODES: ReadonlySet<string> = new Set([
-  "unauthorized",
-  "budget_not_found",
-  "category_not_found",
-  "budget_exists",
-  "budget_limit_reached",
-  "validation_error",
-]);
+const KNOWN_CODES: ReadonlySet<string> = new Set(SERVICE_ERROR_CODES);
 
 export interface BudgetError {
   code: BudgetErrorCode;
@@ -207,20 +198,43 @@ async function call<T>(
   return failure;
 }
 
-interface WireBudget {
-  id: string;
-  category_id: string;
-  category_name: string;
-  category_color: string | null;
-  limit_minor: number;
-  spent_minor: number;
-  left_minor: number;
-  percent_used: number;
-  state: BudgetState;
-}
+// What the service sends, checked at the seam. A response that does not
+// match is "unreadable" and becomes `service_unavailable`, never a
+// half-filled row on the page. Unknown extra fields are ignored, so the
+// service can add one before the Node app uses it.
+// tests/budgets-contract.test.ts compares these with the service's
+// contract.json.
+export const wireBudgetSchema = z.object({
+  id: z.string(),
+  category_id: z.string(),
+  category_name: z.string(),
+  category_color: z.string().nullable(),
+  limit_minor: z.number().int(),
+  spent_minor: z.number().int(),
+  left_minor: z.number().int(),
+  percent_used: z.number().int(),
+  state: z.enum(BUDGET_STATES),
+});
 
-function toBudget(json: unknown): Budget {
-  const b = json as WireBudget;
+export const wireUsageSchema = z.object({
+  plan: z.enum(PLANS),
+  count: z.number().int(),
+  max: z.number().int().nullable(),
+});
+
+export const wireBudgetListSchema = z.object({
+  month: z.string(),
+  budgets: z.array(wireBudgetSchema),
+  usage: wireUsageSchema,
+});
+
+export const wireAlertEvaluationSchema = z.object({
+  over: z.number().int(),
+  sent: z.number().int(),
+  failed: z.number().int(),
+});
+
+function fromWire(b: z.infer<typeof wireBudgetSchema>): Budget {
   return {
     id: b.id,
     categoryId: b.category_id,
@@ -234,16 +248,16 @@ function toBudget(json: unknown): Budget {
   };
 }
 
-function toBudgetList(json: unknown): BudgetList {
-  const list = json as {
-    month: string;
-    budgets: WireBudget[];
-    usage: BudgetList["usage"];
-  };
+export function toBudget(json: unknown): Budget {
+  return fromWire(wireBudgetSchema.parse(json));
+}
+
+export function toBudgetList(json: unknown): BudgetList {
+  const list = wireBudgetListSchema.parse(json);
   return {
     month: list.month,
-    budgets: list.budgets.map(toBudget),
-    usage: { plan: list.usage.plan, count: list.usage.count, max: list.usage.max },
+    budgets: list.budgets.map(fromWire),
+    usage: list.usage,
   };
 }
 
@@ -332,7 +346,7 @@ export async function notifyBudgetsChanged(
         timeoutMs: EVALUATE_TIMEOUT_MS,
         fetchImpl,
       },
-      (json) => json as { over: number; sent: number; failed: number },
+      (json) => wireAlertEvaluationSchema.parse(json),
     );
     if (!result.ok) {
       getLogger().warn(

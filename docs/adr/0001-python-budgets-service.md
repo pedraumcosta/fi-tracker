@@ -69,6 +69,22 @@ later spikes showed that this is not safe when Node and Python use the database 
 time, and that all 151 existing end-to-end tests pass on a real Postgres 16. The findings and
 the resulting decision are in [ADR 0005](0005-real-postgres-for-the-budgets-service.md).
 
+## The HTTP contract is pinned
+
+Added after an architecture review. The table schema and the token format were pinned across
+the two languages from the start (a contract test and a shared test vector). The HTTP contract
+was not: error codes, response fields and the limit bound were copied by hand, and a missed
+error code reached the user as "service unavailable".
+
+The service now writes its contract to `services/budgets/contract.json`, generated from its own
+code: the error codes, the response and request fields, the limit bound, the budget states and
+plans, and an example response. A Python test fails when the file is out of date. A Node test
+holds the Node app to the same file: its code list, its bound, the fields its response schemas
+read, and parsing of the example. The Node app validates every response against those schemas;
+a response that does not match is treated as "service unavailable" and logged, never shown
+half-filled. The Budgets page keeps one message per error code in a table the type checker
+requires to be complete.
+
 ## MCP tools
 
 Added last, after the ticket itself was complete.

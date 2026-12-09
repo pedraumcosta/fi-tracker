@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { MAX_LIMIT_MINOR } from "#/lib/budgets-contract";
 import {
   createBudget as createBudgetCall,
   deleteBudget as deleteBudgetCall,
@@ -14,8 +15,7 @@ import { requireUserId } from "#/server/session";
 // budget rule lives here. Failures come back as `{ error, code }` with a
 // stable code the UI localizes, like the account limit in accounts.tsx.
 
-// The column is a 32-bit integer; the service enforces the same bound.
-const limitMinor = z.number().int().positive().max(2_000_000_000);
+const limitMinor = z.number().int().positive().max(MAX_LIMIT_MINOR);
 
 const createBudgetSchema = z.object({
   categoryId: z.string().min(1).max(128),

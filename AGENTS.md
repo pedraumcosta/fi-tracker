@@ -39,6 +39,12 @@ changing anything about budgets; `GLOSSARY.md` defines the terms.
 - **Drizzle is the only migration tool.** Change the schema in `src/db/schema.ts` and generate a
   migration. Then update `services/budgets/src/budgets_service/tables.py` to match; the contract
   test (`tests/test_schema_contract.py`) fails if they differ.
+- **The HTTP contract between the two processes is a file**: `services/budgets/contract.json`
+  (error codes, response fields, the limit bound, an example response). After changing
+  `errors.py` or `schemas.py`, regenerate it from `services/budgets/` with
+  `uv run python -m budgets_service.contract`; then `tests/budgets-contract.test.ts` says what
+  the Node app must learn (`src/lib/budgets-contract.ts`, the response schemas in
+  `src/server/budgets-client.server.ts`).
 - **Every Python query filters by user id.** The user id comes only from the verified service
   token, never from a request body or path.
 - **Code that writes transactions or changes categories reports it** with

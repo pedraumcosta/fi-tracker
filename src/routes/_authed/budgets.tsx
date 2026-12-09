@@ -35,6 +35,7 @@ import {
   updateBudget,
   deleteBudget,
 } from "#/server/budgets.functions";
+import { MAX_LIMIT_MINOR, type BudgetErrorCode } from "#/lib/budgets-contract";
 import { getCategories } from "#/server/categories.functions";
 
 export const Route = createFileRoute("/_authed/budgets")({
@@ -47,8 +48,6 @@ type Budget = BudgetList["budgets"][number];
 type CategoryRow =
   ReturnType<typeof getCategories> extends Promise<(infer T)[]> ? T : never;
 
-// The column is a 32-bit integer; the service enforces the same bound.
-const MAX_LIMIT_MINOR = 2_000_000_000;
 
 const BUDGETS_QUERY_KEY = ["budgets"] as const;
 const CATEGORIES_QUERY_KEY = ["categories"] as const;
@@ -69,24 +68,22 @@ function monthLabel(month: string): string {
   }).format(new Date(Date.UTC(year, monthNumber - 1, 1)));
 }
 
-/** Localized message for an error code from the budgets service. */
-function errorMessage(code: string | undefined, limit?: number): string {
-  switch (code) {
-    case "budget_limit_reached":
-      return m.budget_limit_reached({ limit: limit ?? 0 });
-    case "budget_exists":
-      return m.budgets_error_exists();
-    case "category_not_found":
-      return m.budgets_error_category_not_found();
-    case "budget_not_found":
-      return m.budgets_error_not_found();
-    case "validation_error":
-      return m.budgets_error_limit_invalid();
-    case "service_unavailable":
-      return m.budgets_error_unavailable();
-    default:
-      return m.budgets_error_generic();
-  }
+/** A localized message for every error code. The type makes this complete:
+ * a new code in the contract does not compile until it has a message. */
+const ERROR_MESSAGES: Record<BudgetErrorCode, (limit?: number) => string> = {
+  budget_limit_reached: (limit) => m.budget_limit_reached({ limit: limit ?? 0 }),
+  budget_exists: () => m.budgets_error_exists(),
+  category_not_found: () => m.budgets_error_category_not_found(),
+  budget_not_found: () => m.budgets_error_not_found(),
+  validation_error: () => m.budgets_error_limit_invalid(),
+  service_unavailable: () => m.budgets_error_unavailable(),
+  // The session is valid but the two processes disagree about the shared
+  // secret: nothing the user can act on.
+  unauthorized: () => m.budgets_error_generic(),
+};
+
+function errorMessage(code: BudgetErrorCode | undefined, limit?: number): string {
+  return code ? ERROR_MESSAGES[code](limit) : m.budgets_error_generic();
 }
 
 /** "Food › Groceries" for a sub-category, so equal names stay distinguishable. */

@@ -1,0 +1,87 @@
+{
+  "error_codes": [
+    "budget_exists",
+    "budget_limit_reached",
+    "budget_not_found",
+    "category_not_found",
+    "unauthorized",
+    "validation_error"
+  ],
+  "max_limit_minor": 2000000000,
+  "budget_states": [
+    "ok",
+    "near_limit",
+    "over"
+  ],
+  "plans": [
+    "free",
+    "pro"
+  ],
+  "fields": {
+    "budget": [
+      "category_color",
+      "category_id",
+      "category_name",
+      "id",
+      "left_minor",
+      "limit_minor",
+      "percent_used",
+      "spent_minor",
+      "state"
+    ],
+    "budget_list": [
+      "budgets",
+      "month",
+      "usage"
+    ],
+    "usage": [
+      "count",
+      "max",
+      "plan"
+    ],
+    "create_budget": [
+      "category_id",
+      "limit_minor"
+    ],
+    "update_budget": [
+      "limit_minor"
+    ],
+    "alert_evaluation": [
+      "failed",
+      "over",
+      "sent"
+    ]
+  },
+  "example_budget_list": {
+    "month": "2026-07",
+    "budgets": [
+      {
+        "id": "b-1",
+        "category_id": "c-1",
+        "category_name": "Groceries",
+        "category_color": "#22c55e",
+        "limit_minor": 10000,
+        "spent_minor": 12550,
+        "left_minor": -2550,
+        "percent_used": 125,
+        "state": "over"
+      },
+      {
+        "id": "b-2",
+        "category_id": "c-2",
+        "category_name": "Transport",
+        "category_color": null,
+        "limit_minor": 5000,
+        "spent_minor": 0,
+        "left_minor": 5000,
+        "percent_used": 0,
+        "state": "ok"
+      }
+    ],
+    "usage": {
+      "plan": "free",
+      "count": 2,
+      "max": 3
+    }
+  }
+}
