@@ -1,6 +1,9 @@
-"""Budget use cases: what the API does, expressed against a connection.
+"""Budget rules, expressed against a connection.
 
-Each function runs inside the caller's transaction (one per request).
+Each function runs inside the caller's transaction and never commits. Reads
+and deletes are one transaction per request. Creating a budget and changing a
+limit are sequenced by `changes.py`, which commits the write before the alert
+check.
 """
 
 import uuid

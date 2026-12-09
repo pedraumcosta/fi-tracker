@@ -53,6 +53,9 @@ changing anything about budgets; `GLOSSARY.md` defines the terms.
   own commit (`docs/adr/0002`). That module lists every trigger and decides which ones need an
   alert check; deletes are listed as "skip". `tests/alert-triggers.test.ts` fails when a write
   has no report. For a new kind of change, add a trigger there first.
+- **Creating a budget or changing a limit goes through `changes.py`** in the service: it
+  commits the write, then runs the alert check, then reads the status. HTTP handlers only
+  translate HTTP; a new way to change a budget calls that module.
 - **Reads never send email.**
 - **The MCP endpoint (`/mcp` on the service) is read-only** and exists only outside production.
   Its tools call the same `service` functions as the HTTP API and take the user id from their

@@ -2,12 +2,12 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import datetime
 
 from fastapi import FastAPI
 from sqlalchemy import Engine
 
-from budgets_service.api import router, test_router
+from budgets_service.api import clock_now, router, test_router
 from budgets_service.config import Settings
 from budgets_service.db import build_engine
 from budgets_service.email import EmailSender, build_sender
@@ -29,8 +29,7 @@ def create_app(
 
     def now() -> datetime:
         # The same clock as the HTTP API (tests pin `app.state.clock`).
-        clock = getattr(app.state, "clock", None)
-        return clock() if clock else datetime.now(UTC)
+        return clock_now(app.state)
 
     mcp = build_mcp_app(settings, app_engine, now) if settings.mcp_enabled else None
 
