@@ -3,6 +3,7 @@ import { eq, count } from "drizzle-orm";
 import { db, schema } from "#/db";
 import { getMonthlyScanCount } from "#/server/ai-usage.server";
 import { getEntitlements, getSubscription } from "#/server/billing.server";
+import { getBudgetsUsage } from "#/server/budgets-client.server";
 import { env } from "#/server/env";
 import { requireUserId } from "#/server/session";
 import {
@@ -26,20 +27,21 @@ export interface BillingStatus {
   hasStripeCustomer: boolean;
   entitlements: {
     maxAccounts: number | null;
-    maxBudgets: number | null;
     scansPerMonth: number;
   };
   usage: {
     scansUsed: number;
     accountsUsed: number;
-    budgetsUsed: number;
   };
+  /** Budgets used and allowed (null max = unlimited), from the budgets
+   * service, which owns the budget cap. Null when it cannot be reached. */
+  budgets: { used: number; max: number | null } | null;
 }
 
 export const getBillingStatus = createServerFn({ method: "GET" }).handler(
   async (): Promise<BillingStatus> => {
     const userId = await requireUserId();
-    const [entitlements, subscription, scansUsed, accountRows, budgetRows] =
+    const [entitlements, subscription, scansUsed, accountRows, budgets] =
       await Promise.all([
         getEntitlements(userId),
         getSubscription(userId),
@@ -48,10 +50,7 @@ export const getBillingStatus = createServerFn({ method: "GET" }).handler(
           .select({ count: count() })
           .from(schema.accounts)
           .where(eq(schema.accounts.user_id, userId)),
-        db
-          .select({ count: count() })
-          .from(schema.budgets)
-          .where(eq(schema.budgets.user_id, userId)),
+        getBudgetsUsage(userId),
       ]);
 
     return {
@@ -62,14 +61,13 @@ export const getBillingStatus = createServerFn({ method: "GET" }).handler(
       hasStripeCustomer: Boolean(subscription?.stripe_customer_id),
       entitlements: {
         maxAccounts: entitlements.maxAccounts,
-        maxBudgets: entitlements.maxBudgets,
         scansPerMonth: entitlements.scansPerMonth,
       },
       usage: {
         scansUsed,
         accountsUsed: accountRows[0]?.count ?? 0,
-        budgetsUsed: budgetRows[0]?.count ?? 0,
       },
+      budgets,
     };
   },
 );

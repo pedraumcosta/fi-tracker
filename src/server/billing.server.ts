@@ -6,7 +6,11 @@ import { getLogger } from "#/server/logger";
 //
 // Plan entitlements and Stripe webhook state mirroring. getEntitlements is
 // the single source of truth every gated feature consults — no plan checks
-// scattered in UI code. The subscriptions table is written only here (from
+// scattered in UI code. The one exception is the budget cap: the budgets
+// service owns it (docs/adr/0001) and answers with the plan's cap itself, so
+// nothing here knows that number. Both sides read the same subscription
+// rows; tests/budgets-contract.test.ts holds ENTITLED_STATUSES to the
+// service's list. The subscriptions table is written only here (from
 // verified webhook events) and by the TEST_MODE plan-override route.
 
 type Db = typeof defaultDb;
@@ -17,8 +21,6 @@ export interface Entitlements {
   plan: Plan;
   /** null = unlimited. */
   maxAccounts: number | null;
-  /** null = unlimited. Enforced by the budgets service. */
-  maxBudgets: number | null;
   scansPerMonth: number;
 }
 
@@ -27,21 +29,19 @@ export interface Entitlements {
  * period: Stripe Smart Retries run for days before the subscription is
  * finally canceled (`customer.subscription.deleted` → free, data kept).
  */
-const ENTITLED_STATUSES = new Set(["active", "trialing", "past_due"]);
+export const ENTITLED_STATUSES = new Set(["active", "trialing", "past_due"]);
 
 export function entitlementsForPlan(plan: Plan): Entitlements {
   if (plan === "pro") {
     return {
       plan,
       maxAccounts: null,
-      maxBudgets: null,
       scansPerMonth: env.billing.proScansPerMonth,
     };
   }
   return {
     plan: "free",
     maxAccounts: env.billing.freeMaxAccounts,
-    maxBudgets: env.billing.freeMaxBudgets,
     scansPerMonth: env.ai.freeScansPerMonth,
   };
 }

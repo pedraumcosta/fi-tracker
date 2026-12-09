@@ -7,6 +7,7 @@ import {
   PLANS,
   SERVICE_ERROR_CODES,
 } from "#/lib/budgets-contract";
+import { ENTITLED_STATUSES } from "#/server/billing.server";
 import {
   mapErrorResponse,
   toBudgetList,
@@ -30,6 +31,7 @@ const contract = JSON.parse(
   max_limit_minor: number;
   budget_states: string[];
   plans: string[];
+  entitled_statuses: string[];
   fields: Record<string, string[]>;
   example_budget_list: unknown;
 };
@@ -58,6 +60,12 @@ describe("the contract with the budgets service", () => {
   it("knows the same budget states and plans", () => {
     expect([...BUDGET_STATES]).toEqual(contract.budget_states);
     expect([...PLANS]).toEqual(contract.plans);
+  });
+
+  it("counts the same subscription statuses as Pro", () => {
+    // Both processes derive the plan from the same rows; if these differ a
+    // user could be Pro for scans and Free for budgets.
+    expect([...ENTITLED_STATUSES].sort()).toEqual(contract.entitled_statuses);
   });
 
   it("reads exactly the fields the service sends", () => {

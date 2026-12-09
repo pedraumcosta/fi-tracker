@@ -190,7 +190,6 @@ describe("env validation", () => {
     const defaults = validateEnv({});
     expect(defaults.budgets.serviceSecret).toBe(DEV_BUDGETS_SERVICE_SECRET);
     expect(defaults.budgets.serviceUrl).toBe("http://127.0.0.1:8787");
-    expect(defaults.billing.freeMaxBudgets).toBe(3);
 
     // trailing slashes are dropped so paths can be appended
     expect(
@@ -203,9 +202,10 @@ describe("env validation", () => {
       /at least 32 characters/,
     );
 
-    expect(validateEnv({ BILLING_FREE_MAX_BUDGETS: "5" }).billing.freeMaxBudgets).toBe(5);
-    expect(() => validateEnv({ BILLING_FREE_MAX_BUDGETS: "0" })).toThrow(
-      /BILLING_FREE_MAX_BUDGETS/,
+    // The budget cap is the budgets service's setting; the Node app does
+    // not read it (the Billing page asks the service).
+    expect(validateEnv({ BILLING_FREE_MAX_BUDGETS: "5" }).billing).not.toHaveProperty(
+      "freeMaxBudgets",
     );
   });
 

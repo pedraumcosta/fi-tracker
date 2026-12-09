@@ -10,6 +10,7 @@ import {
   listBudgets,
   mapErrorResponse,
   mintServiceToken,
+  getBudgetsUsage,
   notifyBudgetsChanged,
   updateBudgetLimit,
 } from "../src/server/budgets-client.server.ts";
@@ -261,6 +262,25 @@ describe("requests to the budgets service", () => {
   it("reports service_unavailable for a success response it cannot read", async () => {
     const { impl } = fakeFetch(() => new Response("<html>proxy</html>", { status: 200 }));
     expect((await listBudgets("user-1", impl)).ok).toBe(false);
+  });
+});
+
+describe("getBudgetsUsage", () => {
+  const list = (usage: unknown) => json(200, { month: "2026-07", budgets: [], usage });
+
+  it("reports what the service counts and allows", async () => {
+    const free = fakeFetch(() => list({ plan: "free", count: 2, max: 3 }));
+    expect(await getBudgetsUsage("user-1", free.impl)).toEqual({ used: 2, max: 3 });
+
+    const pro = fakeFetch(() => list({ plan: "pro", count: 7, max: null }));
+    expect(await getBudgetsUsage("user-1", pro.impl)).toEqual({ used: 7, max: null });
+  });
+
+  it("is null when the service cannot be reached, so the page can say so", async () => {
+    const down = fakeFetch(() => {
+      throw new TypeError("fetch failed");
+    });
+    expect(await getBudgetsUsage("user-1", down.impl)).toBeNull();
   });
 });
 

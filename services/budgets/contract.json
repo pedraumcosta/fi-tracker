@@ -17,6 +17,11 @@
     "free",
     "pro"
   ],
+  "entitled_statuses": [
+    "active",
+    "past_due",
+    "trialing"
+  ],
   "fields": {
     "budget": [
       "category_color",

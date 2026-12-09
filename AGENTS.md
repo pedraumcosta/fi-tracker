@@ -34,7 +34,8 @@ changing anything about budgets; `GLOSSARY.md` defines the terms.
 **Rules.**
 
 - **Budget behaviour lives in Python**: limits, spent, states, the budget cap, alerts and the
-  alert email. The Node app only proxies to the service. Node keeps what must run inside its own
+  alert email. The cap (`BILLING_FREE_MAX_BUDGETS`) is read by the service only; the Billing
+  page shows what the service answers. The Node app only proxies to the service. Node keeps what must run inside its own
   transactions: data export, account deletion and category clean-up.
 - **Drizzle is the only migration tool.** Change the schema in `src/db/schema.ts` and generate a
   migration. Then update `services/budgets/src/budgets_service/tables.py` to match; the contract

@@ -24,6 +24,7 @@ from pydantic import BaseModel
 
 from budgets_service.domain import BudgetState
 from budgets_service.errors import ERROR_CODES
+from budgets_service.repo import ENTITLED_STATUSES
 from budgets_service.schemas import (
     MAX_LIMIT_MINOR,
     AlertEvaluation,
@@ -77,6 +78,9 @@ def build_contract() -> dict[str, Any]:
         "max_limit_minor": MAX_LIMIT_MINOR,
         "budget_states": list(get_args(BudgetState)),
         "plans": list(get_args(BudgetUsage.model_fields["plan"].annotation)),
+        # Subscription statuses that keep Pro. The Node app applies the same
+        # list to the same rows for its own limits (billing.server.ts).
+        "entitled_statuses": sorted(ENTITLED_STATUSES),
         "fields": {
             "budget": _fields(BudgetOut),
             "budget_list": _fields(BudgetList),

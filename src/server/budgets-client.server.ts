@@ -268,6 +268,21 @@ export function listBudgets(
   return call(userId, { method: "GET", path: "/budgets", fetchImpl }, toBudgetList);
 }
 
+/**
+ * How many budgets the user has and how many their plan allows (null =
+ * unlimited), as the budgets service counts them. The service owns the
+ * budget cap; the Billing page shows this and nothing of its own. Null when
+ * the service cannot be reached.
+ */
+export async function getBudgetsUsage(
+  userId: string,
+  fetchImpl?: FetchLike,
+): Promise<{ used: number; max: number | null } | null> {
+  const result = await listBudgets(userId, fetchImpl);
+  if (!result.ok) return null;
+  return { used: result.data.usage.count, max: result.data.usage.max };
+}
+
 export function createBudget(
   userId: string,
   input: { categoryId: string; limitMinor: number },

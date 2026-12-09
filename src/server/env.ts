@@ -34,7 +34,6 @@ const envSchema = z.object({
   STRIPE_PRICE_PRO: z.string().optional(),
   BILLING_PRO_SCANS_PER_MONTH: z.string().optional(),
   BILLING_FREE_MAX_ACCOUNTS: z.string().optional(),
-  BILLING_FREE_MAX_BUDGETS: z.string().optional(),
   BUDGETS_SERVICE_URL: z.string().optional(),
   BUDGETS_SERVICE_SECRET: z.string().optional(),
   TEST_MODE: z.string().optional(),
@@ -100,9 +99,6 @@ export interface ValidatedEnv {
     proScansPerMonth: number;
     /** Accounts a free-plan user may have; Pro is unlimited. */
     freeMaxAccounts: number;
-    /** Budgets a free-plan user may have; Pro is unlimited. The budgets
-     * service enforces it; this copy is for display on the billing page. */
-    freeMaxBudgets: number;
   };
   budgets: {
     /** Base URL of the private Python budgets service, no trailing slash. */
@@ -233,13 +229,6 @@ export function validateEnv(raw: Record<string, string | undefined>): ValidatedE
     throw new Error("BILLING_FREE_MAX_ACCOUNTS must be a positive integer.");
   }
 
-  const freeMaxBudgets = parsed.BILLING_FREE_MAX_BUDGETS
-    ? Number(parsed.BILLING_FREE_MAX_BUDGETS)
-    : 3;
-  if (!Number.isInteger(freeMaxBudgets) || freeMaxBudgets < 1) {
-    throw new Error("BILLING_FREE_MAX_BUDGETS must be a positive integer.");
-  }
-
   // Budgets service: the secret fails closed in production exactly like
   // SESSION_SECRET — whoever holds it can act as any user on that service.
   let budgetsServiceSecret = parsed.BUDGETS_SERVICE_SECRET;
@@ -310,7 +299,6 @@ export function validateEnv(raw: Record<string, string | undefined>): ValidatedE
       stripePricePro: parsed.STRIPE_PRICE_PRO,
       proScansPerMonth,
       freeMaxAccounts,
-      freeMaxBudgets,
     },
     budgets: {
       serviceUrl: budgetsServiceUrl,

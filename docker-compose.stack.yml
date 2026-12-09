@@ -43,7 +43,6 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:?set RESEND_API_KEY}
       EMAIL_FROM: ${EMAIL_FROM:?set EMAIL_FROM}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
-      BILLING_FREE_MAX_BUDGETS: ${BILLING_FREE_MAX_BUDGETS:-3}
       AI_FAKE: ${AI_FAKE:-1}
     ports:
       - "127.0.0.1:3000:3000"

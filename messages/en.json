@@ -449,5 +449,7 @@
   "budget_limit_reached": "The free plan is limited to {limit} budgets. Upgrade to Pro for unlimited budgets.",
   "billing_budgets_usage": "{used} of {limit} budgets",
   "billing_budgets_unlimited": "{used} budgets (unlimited)",
+  "billing_budgets_unavailable": "Budgets: unavailable right now",
+  "billing_free_blurb_no_cap": "Manual tracking and statement imports are free forever. Pro adds more receipt scans, unlimited accounts and unlimited budgets.",
   "delete_category_has_budget": "This category, or one of its sub-categories, has a budget. The budget will be removed too."
 }
