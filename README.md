@@ -36,9 +36,11 @@ names the fix.
 for the Node app; lint, type check and tests for the Python service; and
 the E2E tests, which run the built app and the budgets service against a
 database created for the run and dropped afterwards.
-Project conventions are documented in [CLAUDE.md](CLAUDE.md) (identical to
-[AGENTS.md](AGENTS.md)). The design of the budgets feature is in
-[docs/budgets/plan.md](docs/budgets/plan.md) and [docs/adr/](docs/adr/).
+Project conventions for coding agents start at [AGENTS.md](AGENTS.md), with area guides
+beside the code (`src/`, `tests/e2e/`, `services/budgets/`); each has a `CLAUDE.md` that
+imports it. Review rules are in [CODING_STANDARDS.md](CODING_STANDARDS.md), and the agent
+set-up (hooks, skills, a reviewer) is in [.claude/](.claude/). The design of the budgets
+feature is in [docs/budgets/plan.md](docs/budgets/plan.md) and [docs/adr/](docs/adr/).
 
 To run the whole app in containers, in production mode (the Node app, the
 budgets service and Postgres):

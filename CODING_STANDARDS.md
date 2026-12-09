@@ -3,7 +3,8 @@
 Rules for **reviewing** a change. They are judgement calls: a check cannot decide them, so a
 reviewer must. Each rule names the defect in this repository that it comes from.
 
-Read this file when you review a diff. While implementing, `AGENTS.md` is enough.
+Read this file when you review a diff. While implementing, `AGENTS.md` and the area guides are
+enough. The `reviewer` subagent (`.claude/agents/reviewer.md`) reviews against this file.
 
 ## Already enforced: do not review by hand
 
@@ -17,7 +18,8 @@ A failing check names the file and the fix. Trust it and spend the review on the
 | No fixed pause in an end-to-end test | `tests/e2e-conventions.test.ts` |
 | The Node app and the budgets service agree on the HTTP contract | `tests/budgets-contract.test.ts`, `services/budgets/tests/test_contract.py` |
 | The Python table definitions match the migrated schema | `services/budgets/tests/test_schema_contract.py` |
-| `CLAUDE.md` and `AGENTS.md` agree | `scripts/check-agent-docs.mjs` |
+| Generated files are not edited by hand; a few commands that are always wrong here are not run | the hooks in `scripts/agent-hooks/` (Claude Code only), tested by `tests/agent-hooks.test.ts` |
+| The agent guidance names only paths that exist, and stays short | `scripts/check-agent-docs.mjs` |
 
 ## Data access
 

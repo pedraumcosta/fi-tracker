@@ -134,13 +134,12 @@ Each is its own commit with a test, made before the budgets work because budgets
 | after a second red CI run | The receipt scan read the user's categories without an order. The first top-level category is the suggested parent in test mode and the fallback parent with a real AI provider, so the suggestion depended on where Postgres stored the rows; about 1 run in 60 a test got another parent. The query is now ordered. My first fix for that test (wait and retry) was wrong and did not help |
 | after a second red CI run | Two unit-test files start an in-memory Postgres and apply every migration, which takes 3 to 5 s on a CI runner against Vitest's 5 s default; one run reached 5.2 s. Those two files now have a 30 s limit |
 | with the retrospective | A signed-in user could attach a receipt to another user's transaction: the receipt save checked the transaction's owner only after it had written the receipt row. The owner's transaction was then listed twice. Found by the new owner-filter guard (`tests/tenant-scope.test.ts`); a new end-to-end test failed before the fix |
+| with the retrospective | `CLAUDE.md` and `AGENTS.md` referred to an "e2e writing skill" and a `playwright-cli` that are not in the repository. The agent guidance was rewritten ([docs/agent-harness.md](../agent-harness.md)), and a check now fails when it names a path that does not exist |
 
 ## Existing issues found and not fixed
 
 - **The `/mcp` route has no authentication.** It is a scaffold leftover that only adds to-do
   items to a file. Removing it or putting it behind authentication is a product decision.
-- **`CLAUDE.md` / `AGENTS.md` refer to an "e2e writing skill" and `playwright-cli`** that are
-  not in the repository. They describe the original authors' setup and were left as they are.
 - **The CI workflow refers to `docs/runbooks/deploy.md` and `features/104`**, which do not
   exist in this copy.
 - **Dialogs log "Missing Description" accessibility warnings** in development on several
