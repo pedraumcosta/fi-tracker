@@ -27,6 +27,10 @@ ENV APP_VERSION=${APP_VERSION}
 COPY --from=build /app/.output ./.output
 # Startup migrations read drizzle/ from the working directory.
 COPY --from=build /app/drizzle ./drizzle
+# Production uses object storage (STORAGE_DRIVER=s3). The default local
+# driver writes receipt images under ./data, so that directory must be
+# writable by the non-root user; mount a volume there to keep the files.
+RUN mkdir -p /app/data && chown node:node /app/data
 USER node
 EXPOSE 3000
 # Liveness only — readiness (/health/ready) is for the orchestrator/LB.

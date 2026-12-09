@@ -93,8 +93,9 @@ Then ask the assistant "which of my budgets are over this month?". Amounts are i
   http://127.0.0.1:8787/budgets` returns 401), and the Node app's tokens are refused by `/mcp`;
 - the endpoint does not exist in production mode.
 
-The token command and both tools were run against the dev service with the MCP SDK's own
-client. The `claude mcp add` line was not run; its form is taken from `claude mcp add --help`.
+Both lines were run against the dev service, and Claude Code answered the question correctly
+through the two tools. Remove the registration afterwards with `claude mcp remove budgets`; the
+token expires on its own.
 
 ## If the service is down
 

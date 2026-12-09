@@ -20,8 +20,13 @@ export const TOKEN_TTL_SECONDS = 60;
 
 /** Budget reads and writes. */
 const REQUEST_TIMEOUT_MS = 5_000;
-/** The alert check may send email (5 s timeout per send on the service). */
-const EVALUATE_TIMEOUT_MS = 10_000;
+/**
+ * How long a write waits for the alert check. The check normally takes
+ * milliseconds; this bounds what the user waits when the service hangs.
+ * Giving up here does not cancel the check: the service finishes it (and
+ * its email, up to 5 s per send) on its own.
+ */
+const EVALUATE_TIMEOUT_MS = 3_000;
 
 function base64url(input: string | Buffer): string {
   return Buffer.from(input).toString("base64url");

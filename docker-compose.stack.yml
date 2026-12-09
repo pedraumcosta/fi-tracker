@@ -47,8 +47,14 @@ services:
       AI_FAKE: ${AI_FAKE:-1}
     ports:
       - "127.0.0.1:3000:3000"
+    # Receipt images, with the default local storage driver.
+    volumes:
+      - appdata:/app/data
     depends_on:
       db:
         condition: service_healthy
       budgets:
         condition: service_healthy
+
+volumes:
+  appdata:

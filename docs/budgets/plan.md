@@ -89,9 +89,8 @@ Consequences, stated plainly:
 
 - Sent only to a verified address. This adds no scope: the app already verifies addresses and
   stores `users.email_verified_at` (`isEmailVerified` in `src/server/session.ts`).
-- For a user without a verified address no ledger row is written. Verifying is not itself a
-  trigger: the email goes out at their next transaction or budget change, if the budget is still
-  over that month.
+- For a user without a verified address no ledger row is written. Verifying the address is a
+  trigger (added after step 14, see ADR 0002): a budget that is already over emails at once.
 - Content: category name, limit, amount spent, and a link to the Budgets page.
 
 ## Data model
@@ -446,8 +445,6 @@ Verified in the code and reported in the write-up.
 - **Tracing stops at request-id correlation.** One request id flows from the browser request
   through Node into Python and appears in both structured log lines. OpenTelemetry is not built:
   it needs a collector and a viewer to be worth showing. Named as the next step in the write-up.
-- **Email verification does not trigger an alert.** A user who verifies their address while a
-  budget is over gets the alert at their next transaction or budget change that month.
 
 ## Open points
 

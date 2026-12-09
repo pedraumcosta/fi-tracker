@@ -43,7 +43,8 @@ changing anything about budgets; `GLOSSARY.md` defines the terms.
   token, never from a request body or path.
 - **New code that writes transactions, or changes a transaction's category or a category's
   parent, must call the budget notification** after its own commit (`docs/adr/0002`). A missed
-  call site means late or missing over-budget emails.
+  call site means late or missing over-budget emails. Email verification calls it too, because
+  alerts go only to verified addresses.
 - **Reads never send email.**
 - **The MCP endpoint (`/mcp` on the service) is read-only** and exists only outside production.
   Its tools call the same `service` functions as the HTTP API and take the user id from their

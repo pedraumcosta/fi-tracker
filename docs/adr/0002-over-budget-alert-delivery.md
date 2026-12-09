@@ -41,9 +41,11 @@ compliance clean-up.
    same month cannot send a second email.
 5. **Current month only.** Back-dated transactions never send an email.
 6. **Verified addresses only.** Without a verified address no ledger row is written. Verifying
-   is not itself a trigger: the email goes out at the user's next transaction or budget change,
-   if the budget is still over that month. A trigger in the auth flow was judged not worth the
-   coupling.
+   the address is a trigger: the Node app runs the alert check right after it marks the address
+   verified, so a budget that is already over emails at once. *(Changed on 2026-12-09. The
+   first version left verification out, judging a trigger in the auth flow not worth the
+   coupling; the email then waited for the user's next transaction. In review that delay was
+   judged worse than one call to the existing notification.)*
 7. **The email text lives in the Python service,** in English. This departs from the repo rule
    that user-facing text goes through Paraglide. Letting Node compose and send would keep one
    email setup but would take the send out of the ledger transaction.

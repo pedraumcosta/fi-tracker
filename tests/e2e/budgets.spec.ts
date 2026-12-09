@@ -333,10 +333,12 @@ test.describe("Budgets", () => {
     expect(await alertEmails(page, signedInUser.username)).toHaveLength(1);
   });
 
-  test("an unverified user is told no email will come, and none is sent", async ({ page }) => {
+  test("an unverified user is told no email will come; verifying sends the pending one", async ({
+    page,
+  }) => {
     const res = await page.request.post("/test-create-user?seed=defaults&verified=false");
     expect(res.ok()).toBe(true);
-    const { username } = (await res.json()) as { username: string };
+    const { username, email } = (await res.json()) as { username: string; email: string };
 
     await openBudgets(page);
     await expect(page.getByTestId("budgets-verify-notice")).toHaveText(
@@ -348,6 +350,31 @@ test.describe("Budgets", () => {
     await openBudgets(page);
     await expect(budgetRow(page, "Shopping")).toHaveAttribute("data-state", "over");
     expect(await alertEmails(page, username)).toHaveLength(0);
+
+    // Verify the address through the real link. The budget is already over,
+    // so the email goes out now and not at the next transaction.
+    await page.getByRole("button", { name: "Resend verification email" }).click();
+    await expect(page.getByText("Verification email sent")).toBeVisible();
+    let link: string | undefined;
+    await expect
+      .poll(async () => {
+        const inbox = await page.request.get(`/test-emails?to=${encodeURIComponent(email)}`);
+        const { emails } = (await inbox.json()) as { emails: { subject: string; text: string }[] };
+        link = emails
+          .find((e) => e.subject.includes("Verify"))
+          ?.text.match(/https?:\/\/\S+token=[A-Za-z0-9_-]+/)?.[0];
+        return link;
+      })
+      .toBeTruthy();
+    await page.goto(link!);
+    await expect(page.getByText("Your email has been verified")).toBeVisible();
+
+    const emails = await alertEmails(page, username);
+    expect(emails).toHaveLength(1);
+    expect(emails[0].subject).toBe("You are over your Shopping budget");
+
+    await openBudgets(page);
+    await expect(page.getByTestId("budgets-verify-notice")).toBeHidden();
   });
 
   test("lowering a limit below what is spent sends the email", async ({

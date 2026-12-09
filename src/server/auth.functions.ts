@@ -17,6 +17,7 @@ import {
   PASSWORD_RESET_TTL_MS,
   VERIFY_EMAIL_TTL_MS,
 } from "#/server/auth-tokens.server";
+import { notifyBudgetsChanged } from "#/server/budgets-client.server";
 import { sendEmail } from "#/server/email";
 import { getLogger } from "#/server/logger";
 import { checkPasswordPolicy } from "#/server/password-policy";
@@ -261,6 +262,10 @@ export const verifyEmail = createServerFn({ method: "POST" })
       .update(schema.users)
       .set({ email_verified_at: new Date() })
       .where(eq(schema.users.id, userId));
+    // Over-budget emails go only to a verified address (docs/adr/0002). A
+    // budget may already be over: check now, so that email is not held back
+    // until the user's next transaction.
+    await notifyBudgetsChanged(userId);
     return { success: true };
   });
 

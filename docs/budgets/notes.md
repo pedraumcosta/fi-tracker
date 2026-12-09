@@ -54,9 +54,11 @@ summary to read first.
 - **A missed notification is not retried by itself.** If the service is down when a transaction
   is saved, the transaction is saved and the alert check is skipped. The email is sent at the
   user's next change that month. This is the cost of having no timer.
-- **Verifying an email address does not send a pending alert.** It goes out at the next
-  transaction or budget change that month. Until then the Budgets page tells an unverified user
-  that no email will come.
+- **Saving waits for the alert check, for at most 3 seconds.** Normally the check takes
+  milliseconds. If the service hangs, a save takes 3 seconds longer and still succeeds; the
+  service finishes the check on its own.
+- **An unverified user gets no alert email.** The Budgets page says so. When the address is
+  verified, a budget that is already over emails at once.
 - **The alert email is English only** and its text lives in the Python service, not in
   Paraglide. The send must happen inside the Python transaction.
 - **Tracing is request-id correlation.** One id appears in the Node and the Python log line for
@@ -77,6 +79,13 @@ builds passed. The first run failed before reaching the checks, because `ubuntu-
 Ubuntu 26.04 and the repository's Playwright cannot install Chromium there; the check job is
 pinned to Ubuntu 24.04. Upgrading Playwright is the longer-term fix.
 
+## Verified with an AI assistant
+
+The MCP endpoint was registered with Claude Code (`claude mcp add`, with a token from
+`pnpm run mcp:token`) against the running dev service. Asked which budgets were over and for the
+status of one budget, it called both tools and answered correctly: Groceries over by 5.00
+(105.00 of 100.00), Transport ok with 37.50 left. No email was sent by those reads.
+
 ## Not verified
 
 - **Real email delivery.** The Resend provider is tested with a mock HTTP transport (request
@@ -84,8 +93,6 @@ pinned to Ubuntu 24.04. Upgrading Playwright is the longer-term fix.
 - **The container stack with real settings.** Both images build and all three containers become
   healthy; the budgets service answers the app and is not reachable from the host. This was done
   with placeholder secrets, so no user was created and no budget was added in that setup.
-- **An AI assistant using the MCP tools.** The SDK's own client listed and called both tools
-  against the running dev service. No assistant application was connected to it.
 - **Stripe.** The plan cap reads the same subscription rows the Stripe webhook writes. Tests and
   the demo write those rows directly.
 
@@ -101,21 +108,40 @@ Each is its own commit with a test, made before the budgets work because budgets
 | `a0a9abc` | Receipt item categories and the spending flow chart were not scoped to the user |
 | `3a6887a` | A category end-to-end test failed 2 to 5 times in 15 runs (it matched text in a closing dialog) |
 | after the first CI runs | A rule-deletion end-to-end test (`tests/e2e/import-rules.spec.ts`) failed once in CI and 3 times in 40 local runs: it counted a deleted row before the list had refreshed |
+| with the review follow-ups | The Node app's container could not store receipt images: it runs as a non-root user and could not create `./data` (`EACCES`, confirmed in the image). The `Dockerfile` now creates that directory for the app user, and the stack mounts a volume there |
 
 ## Existing issues found and not fixed
 
 - **The `/mcp` route has no authentication.** It is a scaffold leftover that only adds to-do
   items to a file. Removing it or putting it behind authentication is a product decision.
-- **The Node app's container cannot store receipt images locally.** The existing `Dockerfile`
-  runs as a non-root user in a directory it does not own, so the stack needs the S3 storage
-  driver for receipt scans. Not verified by running a scan in the container; read from the
-  Dockerfile.
 - **`CLAUDE.md` / `AGENTS.md` refer to an "e2e writing skill" and `playwright-cli`** that are
   not in the repository. They describe the original authors' setup and were left as they are.
 - **The CI workflow refers to `docs/runbooks/deploy.md` and `features/104`**, which do not
   exist in this copy.
 - **Dialogs log "Missing Description" accessibility warnings** in development on several
   existing pages.
+
+## Accepted as they are
+
+Reviewed after the last step and left on purpose. Each is either a feature of its own or
+outside the ticket.
+
+| Point | Why it stays |
+|---|---|
+| A missed notification is not retried by itself | A fix is an outbox or a timer, which reverses the "no timer" decision (ADR 0002) |
+| UTC months, summed currencies, current month only, receipt items not split | Each needs a product rule the app does not have yet |
+| A budget's category cannot be edited, only its limit | Remove and add does the same |
+| MCP token cannot be revoked; endpoint absent in production | Real per-user access is a feature of its own |
+| The end-to-end tests' midnight window on the last day of a month | A few seconds a month; pinning the clock across two processes costs more than it saves |
+| The Node app's unauthenticated `/mcp` route | Removing or protecting it is a product decision |
+| Accessibility warnings from existing dialogs; references to files that are not in the repository | Existing, unrelated to budgets |
+| CI is pinned to Ubuntu 24.04 instead of upgrading Playwright | An upgrade changes the base of the whole end-to-end suite |
+| GitHub warns that the workflow's actions target a deprecated Node version | They still run; new versions could not be tested locally |
+| Real email through Resend and Stripe checkout were not exercised | Both need accounts; the code paths are tested with stand-ins |
+
+About the public repository: it is public so the interviewers can read it; the commits carry
+the author's own email address; and every green run on `main` publishes two container images to
+the account's GitHub packages. All three were accepted knowingly.
 
 ## What I would do next
 
