@@ -188,7 +188,10 @@ test.describe("Receipt Viewer", () => {
     await page.goto("/receipts/scan");
     await page.getByTestId("file-input").setInputFiles(fixturePath("receipt-test.png"));
     await expect(page.getByTestId("store-name-input")).toHaveValue("FAKE_STORE");
-    await expect(page.getByText("Matching transaction found")).toBeVisible();
+    // Exact: the "no match" text contains the same words in lower case.
+    await expect(
+      page.getByText("Matching transaction found", { exact: true }),
+    ).toBeVisible();
     await page.getByTestId("account-select").selectOption({ index: 1 });
 
     // The page only offers B's own transactions, so the request is changed
@@ -206,7 +209,9 @@ test.describe("Receipt Viewer", () => {
       await route.continue();
     });
     await page.getByTestId("save-receipt-btn").click();
-    await expect(page.getByText("Transaction not found")).toBeVisible();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Transaction not found" }),
+    ).toBeVisible();
     expect(tampered).toBe(true);
     await page.unroute("**/*");
 

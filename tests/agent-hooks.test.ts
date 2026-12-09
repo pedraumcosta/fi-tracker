@@ -59,6 +59,8 @@ describe("guard-command", () => {
     ["pnpm run build; pgrep -fl node", "fuser"],
     ["git add -A", "by path"],
     ["git status && git add .", "by path"],
+    ["cd services/budgets\npip install requests", "uv"], // a new line starts a command
+    ["pkill -lf node", "fuser"],
   ])("stops `%s`", (command, hint) => {
     const { code, message } = run("guard-command.mjs", bash(command));
     expect(code).toBe(2);
@@ -75,6 +77,8 @@ describe("guard-command", () => {
     // The words inside a message or a file being written are not a command.
     'git commit -m "stop using pkill -f and git add -A; npm is not used here"',
     "cat pip-notes.txt",
+    "pkill node-fetch", // a hyphen in a process name is not the -f flag
+    "pgrep my-foo",
   ])("lets `%s` through", (command) => {
     expect(run("guard-command.mjs", bash(command)).code).toBe(0);
   });

@@ -100,9 +100,10 @@ function exists(token, fromFile) {
   for (const base of [ROOT, path.join(ROOT, path.dirname(fromFile))]) {
     const full = path.join(base, clean);
     if (existsSync(full)) return true;
-    // `docs/adr/0001` names the file that starts with it.
+    // `docs/adr/0001` names the file `docs/adr/0001-<title>.md`.
     const dir = path.dirname(full);
-    if (existsSync(dir) && readdirSync(dir).some((n) => n.startsWith(path.basename(full)))) return true;
+    const prefix = `${path.basename(full)}-`;
+    if (existsSync(dir) && readdirSync(dir).some((n) => n.startsWith(prefix))) return true;
   }
   return false;
 }

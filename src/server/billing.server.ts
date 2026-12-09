@@ -274,6 +274,7 @@ async function resolveUserId(
   const fromMetadata = object.metadata?.userId;
   if (fromMetadata) return fromMetadata;
   if (!object.customer) return null;
+  // tenant-scope: Stripe webhook; the Stripe customer id identifies the row
   const rows = await db
     .select({ user_id: schema.subscriptions.user_id })
     .from(schema.subscriptions)

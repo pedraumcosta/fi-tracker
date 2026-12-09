@@ -411,9 +411,9 @@ export const saveReceiptAndLink = createServerFn({ method: "POST" })
       return { error: "Account does not exist" };
     }
 
-    // The transaction id comes from the client. It is checked before anything
-    // is written: the receipt row below carries it, and a check made after
-    // that insert left a receipt attached to another user's transaction.
+    // The transaction id comes from the client and the receipt row below
+    // carries it, so its owner is checked before anything is written. An
+    // unchecked id would attach this receipt to another user's transaction.
     if (
       data.existingTransactionId &&
       !(await ownedEntityExists("transaction", userId, data.existingTransactionId))

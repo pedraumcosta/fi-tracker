@@ -10,7 +10,8 @@ import { describe, expect, it } from "vitest";
 // of this kind were in the baseline and a fourth was found by this guard.
 //
 // The guard reads the source. A statement passes when it:
-//   - mentions `user_id` or `userId` (a filter or an owner check), or
+//   - mentions `user_id` or `userId` after the table (in a join, a `where`
+//     or a `set`), or
 //   - has a comment directly above it that starts with `tenant-scope:` and
 //     says why it needs no filter of its own, for example:
 //       // tenant-scope: `whereClause` is built from the user id above
@@ -57,19 +58,26 @@ function unscopedQueries(): { checked: number; findings: Finding[] } {
     for (const match of text.matchAll(QUERY)) {
       if (!owned.has(match[2])) continue;
       checked++;
-      // The statement ends at its own `;`. It starts on the nearest line
-      // above that ends with `db` (`const rows = await db`), and the comment
-      // lines directly above that line belong to it.
+      // What is checked is the statement's own text and nothing else:
+      //   - from the table (`.from(schema.x)`) to the statement's `;`, which
+      //     is where a filter can be: the joins, the `where`, the `set`;
+      //   - the comment lines directly above the line the statement starts
+      //     on. It starts at the nearest `db` or `tx` before the table.
+      // A user id selected as a column, or one in an earlier statement, does
+      // not count.
       const end = text.indexOf(";", match.index);
-      const before = text.slice(0, match.index).split("\n");
-      let first = before.length - 1;
-      while (first > 0 && !/\bdb\s*$/.test(before[first])) first--;
-      let comment = first;
-      while (comment > 0 && before[comment - 1].trim().startsWith("//")) comment--;
-      const statement =
-        before.slice(comment).join("\n") +
-        text.slice(match.index, end === -1 ? text.length : end);
-      if (/\buser_id\b|\buserId\b|tenant-scope:/.test(statement)) continue;
+      const body = text.slice(match.index, end === -1 ? text.length : end);
+      const handles = [...text.matchAll(/\b(db|tx)\b(?=\s*\.)/g)].filter(
+        (h) => h.index < match.index,
+      );
+      const chainStart = handles.at(-1)?.index ?? match.index;
+      const above = text.slice(0, chainStart).split("\n").slice(0, -1);
+      const comments: string[] = [];
+      while (above.length > 0 && above.at(-1)!.trim().startsWith("//")) {
+        comments.push(above.pop()!);
+      }
+      const explained = comments.some((c) => c.includes("tenant-scope:"));
+      if (explained || /\buser_id\b|\buserId\b/.test(body)) continue;
       const line = text.slice(0, match.index).split("\n").length;
       findings.push({
         where: `${rel}:${line}`,

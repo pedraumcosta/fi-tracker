@@ -342,14 +342,23 @@ test.describe("Receipt Scanning", () => {
   test("no match shows create new option", async ({ page }) => {
     await navigateToScanReceipt(page);
 
+    // The page shows the "no match" text from the moment the scan result
+    // arrives, before it has looked for a match. So the test waits for the
+    // answer to that lookup; only then does the text mean "none was found".
+    // The lookup is a GET server function; its input (date, amountMinor) is
+    // in the URL.
+    const matchLookup = page.waitForResponse((response) =>
+      response.url().includes("amountMinor"),
+    );
     await page.getByTestId("file-input").setInputFiles(fixturePath("receipt-test.png"));
 
     // Wait for results
     await expect(page.getByTestId("store-name-input")).toHaveValue("FAKE_STORE");
+    expect((await matchLookup).ok()).toBe(true);
 
-    // Transaction matching starts on its own after the scan.
-    // Should show "no match" message (since no transactions exist yet)
+    // No transactions exist yet, so there is nothing to match.
     await expect(page.getByText("No matching transaction found")).toBeVisible();
+    await expect(page.getByText("Matching transaction found", { exact: true })).toBeHidden();
   });
 
   test("save button is enabled when account is auto-selected", async ({
