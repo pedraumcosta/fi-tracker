@@ -168,6 +168,16 @@ About the public repository: it is public so the interviewers can read it; the c
 the author's own email address; and every green run on `main` publishes two container images to
 the account's GitHub packages. All three were accepted knowingly.
 
+## Lessons from a retrospective
+
+Written after the work, from the commit history, the CI runs and the session records.
+
+- **Run CI from the first commit.** The repository was pushed after 26 commits, and the first CI
+  runs then failed on two things unrelated to that day's work: a runner image the repository's
+  Playwright cannot install on, and a flaky test from the untouched copy. Pushing the untouched
+  copy and running CI on it would have shown both before any feature code existed, the same way
+  running `pnpm run check` on the untouched copy showed the date defect.
+
 ## What I would do next
 
 1. Per-user time zone, then budget months in that zone.
