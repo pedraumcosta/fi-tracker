@@ -156,10 +156,14 @@ test.describe("Receipt Scanning", () => {
     // The fake AI response suggests "Alcohol" for item 0 (Product A)
     // Since /test-create-user?seed=defaults creates an "Alcohol" sub-category under Groceries,
     // the dropdown should have "Alcohol" selected
+    // The item select only lists the children of the suggested parent, so the
+    // parent has to be "Groceries", the first seeded category. The scan used
+    // to read categories without an order, and about 1 run in 60 Postgres
+    // returned another category first; "Alcohol" was then not an option.
+    await expect(
+      page.getByTestId("parent-category-select").locator("option:checked"),
+    ).toHaveText("Groceries");
     const categorySelect = page.getByTestId("item-category-0");
-    // A retrying assertion: the selection settles once the category list has
-    // loaded, which can be after the scan result is shown. Reading the text
-    // once raced that and failed about 1 run in 60.
     await expect(categorySelect.locator("option:checked")).toHaveText("Alcohol");
   });
 

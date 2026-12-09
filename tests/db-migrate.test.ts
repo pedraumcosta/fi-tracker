@@ -27,7 +27,12 @@ function migrationsUpTo(count: number): string {
   return dir;
 }
 
-describe("startup migrations", () => {
+// Each test starts an in-memory Postgres and applies every migration. On a
+// CI runner that takes 3-5 s, which is at Vitest's 5 s default, so the limit
+// is set here. It only bounds a hang; it does not make a passing test slower.
+const DB_BOOT_TIMEOUT_MS = 30_000;
+
+describe("startup migrations", { timeout: DB_BOOT_TIMEOUT_MS }, () => {
   it("applies all migrations to an empty database and is idempotent", async () => {
     const db = freshDb();
     await runMigrations(db, "pglite", migrationsFolder);

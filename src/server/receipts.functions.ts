@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { eq, and, inArray } from "drizzle-orm";
+import { eq, and, asc, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "#/db";
 import { ownedCategoryIds } from "#/server/ownership.server";
@@ -40,6 +40,28 @@ const scanReceiptSchema = z.object({
 });
 
 // --- Server Functions ---
+
+/**
+ * The user's categories, as given to the receipt AI. The order is fixed on
+ * purpose: the list goes into the prompt, and the first top-level category
+ * is the fallback parent category. Without an order the suggested category
+ * depended on where Postgres happened to store the rows.
+ */
+function categoriesForAi(userId: string) {
+  return db
+    .select({
+      id: schema.categories.id,
+      name: schema.categories.name,
+      parent_id: schema.categories.parent_id,
+    })
+    .from(schema.categories)
+    .where(eq(schema.categories.user_id, userId))
+    .orderBy(
+      asc(schema.categories.sort_order),
+      asc(schema.categories.name),
+      asc(schema.categories.id),
+    );
+}
 
 export const scanReceipt = createServerFn({ method: "POST" })
   .inputValidator(scanReceiptSchema)
@@ -96,15 +118,7 @@ export const scanReceipt = createServerFn({ method: "POST" })
       savedPaths.push(key);
     }
 
-    // Get user categories for AI
-    const categories = await db
-      .select({
-        id: schema.categories.id,
-        name: schema.categories.name,
-        parent_id: schema.categories.parent_id,
-      })
-      .from(schema.categories)
-      .where(eq(schema.categories.user_id, userId));
+    const categories = await categoriesForAi(userId);
 
     // Extract from first image (Phase 1: single image processing)
     // For multi-image support, we'd combine them or process sequentially
@@ -726,15 +740,7 @@ export const rescanReceipt = createServerFn({ method: "POST" })
     // Detect extension from key
     const ext = receipt.image_path.split(".").pop() || "png";
 
-    // Get user categories for AI
-    const categories = await db
-      .select({
-        id: schema.categories.id,
-        name: schema.categories.name,
-        parent_id: schema.categories.parent_id,
-      })
-      .from(schema.categories)
-      .where(eq(schema.categories.user_id, userId));
+    const categories = await categoriesForAi(userId);
 
     // Re-extract
     const result = await extractReceiptItems(

@@ -14,7 +14,12 @@ async function migratedDb() {
   return db;
 }
 
-describe("readiness check", () => {
+// Each test starts an in-memory Postgres and applies every migration. On a
+// CI runner that takes 3-5 s, which is at Vitest's 5 s default, so the limit
+// is set here. It only bounds a hang; it does not make a passing test slower.
+const DB_BOOT_TIMEOUT_MS = 30_000;
+
+describe("readiness check", { timeout: DB_BOOT_TIMEOUT_MS }, () => {
   it("reports ready against a reachable, migrated database", async () => {
     const db = await migratedDb();
     const result = await checkReadiness(db, migrationsFolder);

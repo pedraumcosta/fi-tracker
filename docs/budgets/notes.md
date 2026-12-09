@@ -130,7 +130,9 @@ Each is its own commit with a test, made before the budgets work because budgets
 | `3a6887a` | A category end-to-end test failed 2 to 5 times in 15 runs (it matched text in a closing dialog) |
 | after the first CI runs | A rule-deletion end-to-end test (`tests/e2e/import-rules.spec.ts`) failed once in CI and 3 times in 40 local runs: it counted a deleted row before the list had refreshed |
 | with the review follow-ups | The Node app's container could not store receipt images: it runs as a non-root user and could not create `./data` (`EACCES`, confirmed in the image). The `Dockerfile` now creates that directory for the app user, and the stack mounts a volume there |
-| after a red CI run | The receipt page ignored the category the user picked and saved the suggested one, unless another field was changed afterwards (a stale save handler). It showed up as two tests failing about once in 60 runs; a new test failed 5 of 5 before the fix |
+| after a red CI run | The receipt page ignored the category the user picked and saved the suggested one, unless another field was changed afterwards (a stale save handler). It showed up as a budgets test failing now and then; a new test failed 5 of 5 before the fix |
+| after a second red CI run | The receipt scan read the user's categories without an order. The first top-level category is the suggested parent in test mode and the fallback parent with a real AI provider, so the suggestion depended on where Postgres stored the rows; about 1 run in 60 a test got another parent. The query is now ordered. My first fix for that test (wait and retry) was wrong and did not help |
+| after a second red CI run | Two unit-test files start an in-memory Postgres and apply every migration, which takes 3 to 5 s on a CI runner against Vitest's 5 s default; one run reached 5.2 s. Those two files now have a 30 s limit |
 
 ## Existing issues found and not fixed
 
