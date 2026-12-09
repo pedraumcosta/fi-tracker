@@ -66,6 +66,29 @@ describe("env validation", () => {
     ).toThrow(/APP_BASE_URL/);
   });
 
+  it("refuses a malformed sender address when email is really sent", () => {
+    // Resend rejects such a sender with HTTP 422 on every message, so the
+    // mistake would only show when the first email fails.
+    const resend = { EMAIL_PROVIDER: "resend", RESEND_API_KEY: "re_test" };
+    for (const from of [
+      "Finance Tracker onboarding@resend.dev", // a name without angle brackets
+      "Finance Tracker <onboarding@resend.dev",
+      "not-an-address",
+      "<>",
+    ]) {
+      expect(() => validateEnv({ ...resend, EMAIL_FROM: from }), from).toThrow(
+        /EMAIL_FROM must look like/,
+      );
+    }
+    for (const from of ["alerts@example.com", "Finance Tracker <alerts@example.com>"]) {
+      expect(validateEnv({ ...resend, EMAIL_FROM: from }).email.from).toBe(from);
+    }
+    // The console provider only prints, so a development setting is not policed.
+    expect(
+      validateEnv({ EMAIL_FROM: "Finance Tracker onboarding@resend.dev" }).email.provider,
+    ).toBe("console");
+  });
+
   it("selects the email provider by mode", () => {
     // dev default: console
     expect(validateEnv({}).email.provider).toBe("console");

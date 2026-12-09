@@ -1,5 +1,5 @@
 import { config } from "dotenv";
-config({ path: [".env.local", ".env"] });
+config({ path: [".env.local", ".env"], quiet: true });
 
 import { z } from "zod";
 
@@ -45,6 +45,11 @@ const envSchema = z.object({
   SENTRY_DSN: z.string().optional(),
   LOG_LEVEL: z.string().optional(),
 });
+
+// A sender the email provider accepts: a bare address, or a display name
+// followed by the address in angle brackets. Checked at startup when email
+// is really sent (the same rule is in the budgets service's config.py).
+const EMAIL_FROM_PATTERN = /^(?:[^\s<>@]+@[^\s<>@]+|[^<>]+<[^\s<>@]+@[^\s<>@]+>)$/;
 
 const LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace"] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
@@ -162,6 +167,16 @@ export function validateEnv(raw: Record<string, string | undefined>): ValidatedE
   }
   if (emailProvider === "resend" && !parsed.RESEND_API_KEY) {
     throw new Error("RESEND_API_KEY must be set when EMAIL_PROVIDER=resend.");
+  }
+  if (
+    emailProvider === "resend" &&
+    parsed.EMAIL_FROM !== undefined &&
+    !EMAIL_FROM_PATTERN.test(parsed.EMAIL_FROM.trim())
+  ) {
+    throw new Error(
+      "EMAIL_FROM must look like `alerts@example.com` or `Finance Tracker <alerts@example.com>`. " +
+        "Refusing to boot: the email provider would reject every message.",
+    );
   }
   if (isProduction && !isTestMode) {
     if (!parsed.EMAIL_FROM) {

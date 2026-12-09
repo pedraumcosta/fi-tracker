@@ -96,6 +96,39 @@ def test_production_refuses_to_boot_without_working_email(missing: str, message:
         settings(**env).validate_for_startup()
 
 
+@pytest.mark.parametrize(
+    "sender",
+    [
+        "Finance Tracker onboarding@resend.dev",  # a name without angle brackets
+        "Finance Tracker <onboarding@resend.dev",
+        "not-an-address",
+        "<>",
+    ],
+)
+def test_refuses_a_malformed_sender_when_email_is_really_sent(sender: str) -> None:
+    # Resend rejects such a sender with HTTP 422 on every message, so the
+    # mistake would only show when the first alert fails.
+    with pytest.raises(RuntimeError, match="EMAIL_FROM must look like"):
+        settings(
+            DATABASE_URL=URL, EMAIL_PROVIDER="resend", RESEND_API_KEY="re_test", EMAIL_FROM=sender
+        ).validate_for_startup()
+
+
+@pytest.mark.parametrize("sender", ["alerts@example.test", "Finance Tracker <alerts@example.test>"])
+def test_accepts_both_sender_forms(sender: str) -> None:
+    resend = settings(
+        DATABASE_URL=URL, EMAIL_PROVIDER="resend", RESEND_API_KEY="re_test", EMAIL_FROM=sender
+    )
+    resend.validate_for_startup()
+    assert resend.email_from == sender
+
+
+def test_the_console_provider_does_not_police_the_sender() -> None:
+    settings(
+        DATABASE_URL=URL, EMAIL_FROM="Finance Tracker onboarding@resend.dev"
+    ).validate_for_startup()
+
+
 def test_email_provider_by_environment() -> None:
     assert settings(DATABASE_URL=URL).email_provider() == "console"
     assert settings(DATABASE_URL=URL, EMAIL_PROVIDER="resend").email_provider() == "resend"

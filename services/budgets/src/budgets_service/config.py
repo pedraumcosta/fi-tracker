@@ -4,6 +4,7 @@ Mirrors the Node app's `src/server/env.ts`: the same variable names where the
 two processes share a setting, and the same fail-closed stance in production.
 """
 
+import re
 from functools import lru_cache
 from typing import Literal
 
@@ -19,6 +20,11 @@ MIN_SECRET_LENGTH = 32
 EmailProvider = Literal["console", "test", "resend"]
 
 DEFAULT_EMAIL_FROM = "Finance Tracker <no-reply@localhost>"
+
+# A sender the email provider accepts: a bare address, or a display name
+# followed by the address in angle brackets. Checked at startup when email is
+# really sent (the same rule is in the Node app's src/server/env.ts).
+EMAIL_FROM_PATTERN = re.compile(r"(?:[^\s<>@]+@[^\s<>@]+|[^<>]+<[^\s<>@]+@[^\s<>@]+>)")
 DEFAULT_APP_BASE_URL = "http://localhost:3000"
 
 
@@ -122,6 +128,16 @@ class Settings(BaseSettings):
             )
         if self.email_provider() == "resend" and not self.resend_api_key:
             raise RuntimeError("RESEND_API_KEY must be set when EMAIL_PROVIDER=resend.")
+        if (
+            self.email_provider() == "resend"
+            and self.email_from_address is not None
+            and not EMAIL_FROM_PATTERN.fullmatch(self.email_from_address.strip())
+        ):
+            raise RuntimeError(
+                "EMAIL_FROM must look like `alerts@example.com` or "
+                "`Finance Tracker <alerts@example.com>`. Refusing to boot: the email "
+                "provider would reject every alert."
+            )
         if self.is_production and not self.test_mode:
             if not self.email_from_address:
                 raise RuntimeError("EMAIL_FROM must be set in production. Refusing to boot.")
