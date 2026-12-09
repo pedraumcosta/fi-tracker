@@ -6,6 +6,32 @@ TanStack Query, Tailwind/shadcn UI and Paraglide i18n, with a Python
 
 **Your task is in [TASK.md](TASK.md).**
 
+## About this submission
+
+[TASK.md](TASK.md) is done: monthly category budgets, with the new behaviour in a Python service
+(FastAPI, in `services/budgets/`) behind the existing app, because the brief asked for Python
+instead of Node.js.
+
+- All 8 acceptance criteria are met, and each has an end-to-end test
+  (`tests/e2e/budgets.spec.ts`).
+- `pnpm run check` runs 330 unit tests, 187 Python tests and 174 end-to-end tests; CI runs the
+  same command on every push.
+- 13 defects and flaky tests in the existing code were fixed on the way, each in its own commit
+  with a test.
+
+What to read, in this order:
+
+| # | File | What it is |
+|---|---|---|
+| 1 | [docs/budgets/notes.md](docs/budgets/notes.md) | What was built, the design decisions, the known limits, what was verified and how, the existing defects fixed, the lessons |
+| 2 | [docs/adr/](docs/adr/) | Five decisions with their alternatives: the Python service, alert delivery, the database, what "spent" means, real Postgres |
+| 3 | [docs/budgets/demo.md](docs/budgets/demo.md) | The demo script: a five-minute path and the full walk through every criterion |
+| 4 | [AGENTS.md](AGENTS.md) and [docs/agent-harness.md](docs/agent-harness.md) | How coding agents are steered in this repository, and what that set-up was compared with |
+| 5 | [docs/budgets/research.md](docs/budgets/research.md) and [docs/budgets/plan.md](docs/budgets/plan.md) | How the work was researched and planned before any code |
+
+The commit history is meant to be read: each commit is one step, and its message says what
+changed, why, and how it was checked.
+
 ## Getting started
 
 Requirements:
@@ -36,6 +62,7 @@ names the fix.
 for the Node app; lint, type check and tests for the Python service; and
 the E2E tests, which run the built app and the budgets service against a
 database created for the run and dropped afterwards.
+
 Project conventions for coding agents start at [AGENTS.md](AGENTS.md), with area guides
 beside the code (`src/`, `tests/e2e/`, `services/budgets/`); each has a `CLAUDE.md` that
 imports it. Review rules are in [CODING_STANDARDS.md](CODING_STANDARDS.md), and the agent

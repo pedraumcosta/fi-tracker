@@ -1,7 +1,9 @@
 """Mint a read-only MCP token for one user (demo tooling).
 
-    uv run --project services/budgets python -m budgets_service.mcp_token \\
-        --email you@example.com [--hours 8]
+    pnpm run mcp:token --email you@example.com [--hours 8]
+
+(`scripts/mcp-token.mjs` runs this module with the same database default as
+`pnpm run dev`.)
 
 Prints only the token on stdout, so it can be used in a command substitution.
 Whoever runs this holds the service secret and the database, which is the
@@ -50,8 +52,14 @@ def main(argv: list[str] | None = None) -> int:
     if not settings.mcp_enabled:
         print("The MCP endpoint is not available in production.", file=sys.stderr)
         return 1
-    settings.validate_for_startup()
-    engine = build_engine(settings.resolved_database_url())
+    try:
+        settings.validate_for_startup()
+        database_url = settings.resolved_database_url()
+    except RuntimeError as exc:
+        # A missing or unsafe setting: say which, without a traceback.
+        print(str(exc), file=sys.stderr)
+        return 1
+    engine = build_engine(database_url)
     try:
         token = token_for_email(
             engine, args.email, settings.service_secret, timedelta(hours=args.hours)

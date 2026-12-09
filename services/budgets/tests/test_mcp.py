@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
+from budgets_service import mcp_token
 from budgets_service.app import create_app
 from budgets_service.auth import (
     ISSUER,
@@ -330,6 +331,20 @@ def test_the_token_tool_finds_the_user_by_email(
 def test_the_token_tool_refuses_an_unknown_email(engine: Engine) -> None:
     with pytest.raises(LookupError, match="No user"):
         token_for_email(engine, "nobody@example.test", TEST_SECRET, timedelta(hours=1))
+
+
+def test_the_token_tool_names_a_missing_setting_without_a_traceback(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # What a reviewer gets when no database is configured: one line that
+    # says which setting, and exit code 1.
+    no_database = Settings(_env_file=None, DATABASE_URL=None, TEST_MODE=False)
+    monkeypatch.setattr(mcp_token, "get_settings", lambda: no_database)
+
+    assert mcp_token.main(["--email", "someone@example.test"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "DATABASE_URL must be set" in captured.err
 
 
 def test_the_endpoint_is_not_mounted_in_production(engine: Engine, database_url: str) -> None:
