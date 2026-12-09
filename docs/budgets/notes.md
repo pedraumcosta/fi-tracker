@@ -177,6 +177,13 @@ Written after the work, from the commit history, the CI runs and the session rec
   Playwright cannot install on, and a flaky test from the untouched copy. Pushing the untouched
   copy and running CI on it would have shown both before any feature code existed, the same way
   running `pnpm run check` on the untouched copy showed the date defect.
+- **A spike tests the interaction the design depends on, with a written pass condition.** The
+  first database spike showed concurrent reads and Python transactions working, and ADR 0003 was
+  accepted on it. The design depended on something else: a Node write while a Python transaction
+  is open. A second spike, run before the service was written, tested that and failed; ADR 0005
+  replaced ADR 0003. The cost was one superseded decision, a reverted dependency and a plan
+  revision, not rework of the service. Stating up front "this passes if a Node write made during
+  an open Python transaction is visible and durable" would have made the first spike the only one.
 
 ## What I would do next
 
