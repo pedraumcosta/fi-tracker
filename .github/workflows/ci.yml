@@ -54,8 +54,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
-          path: playwright-report/
+          # test-results/ has, per failed test, the page snapshot
+          # (error-context.md) and a trace; e2e-logs/ has the server logs.
+          name: e2e-failure
+          path: |
+            playwright-report/
+            test-results/
+            e2e-logs/
           retention-days: 7
 
   docker:

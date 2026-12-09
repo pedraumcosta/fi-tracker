@@ -12,8 +12,13 @@
 //   4. start the budgets service, wait until it answers
 //   5. start the Node app (it applies the migrations at startup)
 //   6. on shutdown: stop both, drop the database
+//
+// The two servers write their logs to e2e-logs/servers.log, not to the test
+// output: a run logs about 3,000 lines, which buried the one failure that
+// mattered. If a server stops on its own, the end of the log is printed.
 
 import { spawn } from "node:child_process";
+import { mkdirSync, openSync, readFileSync } from "node:fs";
 import {
   COMPOSE_SERVER_URL,
   query,
@@ -44,6 +49,19 @@ for (const { datname } of leftovers.rows) {
 const database = `${DB_PREFIX}${Date.now()}`;
 await query(SERVER_URL, `CREATE DATABASE "${database}"`);
 const databaseUrl = withDatabase(SERVER_URL, database);
+
+const LOG_PATH = "e2e-logs/servers.log";
+mkdirSync("e2e-logs", { recursive: true });
+const logFile = openSync(LOG_PATH, "w");
+
+function printLogTail(lines = 40) {
+  try {
+    const tail = readFileSync(LOG_PATH, "utf8").trimEnd().split("\n").slice(-lines);
+    console.error(`--- last ${tail.length} lines of ${LOG_PATH} ---\n${tail.join("\n")}`);
+  } catch {
+    // nothing was logged
+  }
+}
 
 const children = [];
 let shuttingDown = false;
@@ -81,7 +99,10 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
 }
 
 function start(name, command, args, options) {
-  const child = spawn(command, args, { stdio: "inherit", ...options });
+  const child = spawn(command, args, {
+    stdio: ["ignore", logFile, logFile],
+    ...options,
+  });
   children.push(child);
   child.on("error", (err) => {
     console.error(`${name} could not start: ${err.message}`);
@@ -90,6 +111,7 @@ function start(name, command, args, options) {
   child.on("exit", (code) => {
     if (!shuttingDown) {
       console.error(`${name} exited unexpectedly (code ${code})`);
+      printLogTail();
       void shutdown(1);
     }
   });
@@ -131,6 +153,7 @@ const shared = {
 
 try {
   await run("pnpm", ["run", "build"], process.env);
+  console.log(`server logs: ${LOG_PATH}`);
 
   start(
     "budgets service",
@@ -154,5 +177,6 @@ try {
   });
 } catch (err) {
   console.error(err.message);
+  printLogTail();
   await shutdown(1);
 }

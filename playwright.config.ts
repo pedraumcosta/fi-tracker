@@ -9,10 +9,17 @@ export default defineConfig({
   // in parallel. The setup project stays serial because it exercises the
   // global "no users yet" redirect.
   workers: process.env.CI ? 4 : undefined,
-  reporter: "html",
+  // `dot` prints one character per test and the failures at the end. The
+  // HTML report and, for a failed test, test-results/<test>/ (a page
+  // snapshot in error-context.md and a trace) hold the detail.
+  reporter: process.env.CI
+    ? [["dot"], ["github"], ["html", { open: "never" }]]
+    : [["dot"], ["html", { open: "never" }]],
   use: {
     baseURL: "http://127.0.0.1:3000",
-    trace: "on-first-retry",
+    // There are no retries (a flaky test should fail), so "on-first-retry"
+    // never recorded anything. Open one with: pnpm exec playwright show-trace
+    trace: "retain-on-failure",
     // Run the browser west of UTC on every machine (CI included). Calendar
     // dates must display as stored; a UTC browser hides off-by-one-day bugs.
     timezoneId: "America/Sao_Paulo",

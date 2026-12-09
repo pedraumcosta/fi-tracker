@@ -16,6 +16,7 @@ data/*.db
 data/pg/
 data/receipts/
 test-results/
+e2e-logs/
 playwright-report/
 .playwright-cli
 .playwright-mcp

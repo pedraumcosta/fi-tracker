@@ -133,6 +133,14 @@ Use your e2e writing skill.
 - When adding a new feature, write E2E tests **before** or **alongside** the implementation, not after. This ensures test coverage is not an afterthought.
 - Reference existing E2E tests in `tests/e2e/` for patterns and conventions.
 
+**When an E2E test fails, read the evidence before changing anything:**
+
+- `test-results/<test>/error-context.md` is the page as it was at the failure. Read it first: it usually shows the cause.
+- `test-results/<test>/trace.zip` is the full trace (`pnpm exec playwright show-trace <file>`).
+- `e2e-logs/servers.log` has the logs of the Node app and the budgets service for the run.
+- A test that fails only sometimes has a cause. Find it; do not add a retry or a longer wait. Reproduce with `pnpm run test:e2e:repeat <spec> -g "<name>"` (30 runs), and run the same command on every new or changed test.
+- Wait for a condition with a retrying assertion (`await expect(locator)...`, `expect.poll`). `page.waitForTimeout` fails the check (`tests/e2e-conventions.test.ts`).
+
 ### Playwright Test
 
 - Playwright test documentation can be found here: `curl -s "https://api.github.com/repos/microsoft/playwright/contents/docs/src" | jq -r '.[].name' | grep 'test-'`
