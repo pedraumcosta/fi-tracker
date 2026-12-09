@@ -347,10 +347,7 @@ test.describe("Receipt Scanning", () => {
     // Wait for results
     await expect(page.getByTestId("store-name-input")).toHaveValue("FAKE_STORE");
 
-    // Transaction matching section is always visible after scan
-    // Transaction matching auto-triggers; wait a moment for it to complete
-    await page.waitForTimeout(500);
-
+    // Transaction matching starts on its own after the scan.
     // Should show "no match" message (since no transactions exist yet)
     await expect(page.getByText("No matching transaction found")).toBeVisible();
   });

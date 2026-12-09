@@ -16,6 +16,7 @@
     "preview": "pnpm run build && pnpm run start",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:e2e:repeat": "playwright test --repeat-each 30",
     "format": "oxfmt",
     "lint": "oxlint",
     "typecheck": "pnpm run i18n:compile && tsgo --noEmit",

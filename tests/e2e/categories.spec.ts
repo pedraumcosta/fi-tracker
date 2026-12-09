@@ -133,8 +133,6 @@ test.describe("Categories CRUD", () => {
     await expect(
       page.getByRole("table").or(page.getByText("No transactions yet")),
     ).toBeVisible();
-    // Give categories query time to fetch
-    await page.waitForTimeout(500);
     await page
       .getByRole("banner")
       .getByRole("button", { name: "Add Transaction" })
@@ -147,6 +145,10 @@ test.describe("Categories CRUD", () => {
       .getByRole("spinbutton", { name: "Amount", exact: true })
       .fill("50");
     await modal.getByLabel("Account").selectOption("Wallet (PLN)");
+    // The category list loads on its own request; wait for the option itself.
+    await expect(
+      modal.getByLabel("Category").getByRole("option", { name: "Old Category" }),
+    ).toBeAttached();
     await modal.getByLabel("Category").selectOption("Old Category");
     // Verify the correct category was selected by checking the selected option text
     await expect(modal.getByLabel("Category")).toHaveValue(/^[0-9a-f-]+$/); // UUID format
