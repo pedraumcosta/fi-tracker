@@ -157,9 +157,10 @@ test.describe("Receipt Scanning", () => {
     // Since /test-create-user?seed=defaults creates an "Alcohol" sub-category under Groceries,
     // the dropdown should have "Alcohol" selected
     const categorySelect = page.getByTestId("item-category-0");
-    const selectedOption = categorySelect.locator("option:checked");
-    const selectedText = await selectedOption.textContent();
-    expect(selectedText).toBe("Alcohol");
+    // A retrying assertion: the selection settles once the category list has
+    // loaded, which can be after the scan result is shown. Reading the text
+    // once raced that and failed about 1 run in 60.
+    await expect(categorySelect.locator("option:checked")).toHaveText("Alcohol");
   });
 
   test("total price column is editable", async ({ page }) => {
@@ -197,9 +198,10 @@ test.describe("Receipt Scanning", () => {
     // Either it's visible with options, or it's not shown (no categories in DB)
     const isVisible = await parentSelect.isVisible().catch(() => false);
     if (isVisible) {
-      const options = parentSelect.locator("option");
-      const optionCount = await options.count();
-      expect(optionCount).toBeGreaterThanOrEqual(2);
+      // Polled: the select can be visible before its options have loaded.
+      await expect
+        .poll(() => parentSelect.locator("option").count())
+        .toBeGreaterThanOrEqual(2);
     }
   });
 
@@ -326,13 +328,11 @@ test.describe("Receipt Scanning", () => {
     // Transaction matching section is always visible after scan
     await expect(page.getByTestId("account-select")).toBeVisible();
 
-    // Transaction matching auto-triggers; wait a moment for it to complete
-    await page.waitForTimeout(500);
-
-    // Should show either a match or "no match found" message
-    const hasNoMatch = await page.getByText("No matching transaction found").isVisible().catch(() => false);
-    const hasMatch = await page.getByText("Matching transaction found").isVisible().catch(() => false);
-    expect(hasNoMatch || hasMatch).toBe(true);
+    // Transaction matching auto-triggers. Wait for its result, however long
+    // it takes, instead of a fixed pause followed by one look.
+    await expect(
+      page.getByText(/No matching transaction found|Matching transaction found/).first(),
+    ).toBeVisible();
   });
 
   test("no match shows create new option", async ({ page }) => {
@@ -368,5 +368,28 @@ test.describe("Receipt Scanning", () => {
     await expect(page.getByTestId("save-receipt-btn")).toBeVisible();
     const saveBtn = page.getByTestId("save-receipt-btn");
     expect(await saveBtn.isDisabled()).toBe(false);
+  });
+
+  test("saves the receipt under the category the user picked, not the suggested one", async ({
+    page,
+  }) => {
+    await navigateToScanReceipt(page);
+    await page.getByTestId("file-input").setInputFiles(fixturePath("receipt-test.png"));
+    await expect(page.getByTestId("receipt-total-input")).toHaveValue("36.99");
+
+    // Pick a category that is not the suggested one, and change nothing
+    // else before saving. Saving used to send the suggestion here: the save
+    // handler did not see a change to this select alone.
+    const parent = page.getByTestId("parent-category-select");
+    const suggested = await parent.locator("option:checked").textContent();
+    const picked = suggested === "Shopping" ? "Transport" : "Shopping";
+    await parent.selectOption({ label: picked });
+    await expect(page.getByTestId("save-receipt-btn")).toBeEnabled();
+    await page.getByTestId("save-receipt-btn").click();
+    await expect(page.getByText("Receipt saved successfully")).toBeVisible();
+
+    await page.goto("/transactions");
+    const row = page.getByRole("table").getByRole("row").filter({ hasText: "FAKE_STORE" });
+    await expect(row).toContainText(picked);
   });
 });

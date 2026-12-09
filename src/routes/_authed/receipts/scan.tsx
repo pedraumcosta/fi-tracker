@@ -411,6 +411,15 @@ function ReceiptScanPage() {
     }
   }, [result, editedDate, editedTotal]);
 
+  // Declared before handleSave, which reads it: it must be in that
+  // callback's dependencies, or saving sends the suggested category and not
+  // the one the user picked.
+  const selectedParentCategory = editedParentCategory
+    ? (categories.find(
+        (c) => c.id === editedParentCategory,
+      ) as CategoryInfo | null)
+    : null;
+
   // Save receipt and link/create transaction
   const handleSave = useCallback(async () => {
     if (!result || !selectedAccountId) return;
@@ -467,6 +476,7 @@ function ReceiptScanPage() {
     items,
     selectedAccountId,
     selectedExistingTransactionId,
+    selectedParentCategory,
     saveReceiptAndLinkFn,
     queryClient,
   ]);
@@ -476,11 +486,6 @@ function ReceiptScanPage() {
   };
 
   // Get sub-categories under the selected parent category
-  const selectedParentCategory = editedParentCategory
-    ? (categories.find(
-        (c) => c.id === editedParentCategory,
-      ) as CategoryInfo | null)
-    : null;
 
   // Get sub-categories for the dropdown (children of selected parent)
   const subCategories = categories.filter(

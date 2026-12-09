@@ -130,6 +130,7 @@ Each is its own commit with a test, made before the budgets work because budgets
 | `3a6887a` | A category end-to-end test failed 2 to 5 times in 15 runs (it matched text in a closing dialog) |
 | after the first CI runs | A rule-deletion end-to-end test (`tests/e2e/import-rules.spec.ts`) failed once in CI and 3 times in 40 local runs: it counted a deleted row before the list had refreshed |
 | with the review follow-ups | The Node app's container could not store receipt images: it runs as a non-root user and could not create `./data` (`EACCES`, confirmed in the image). The `Dockerfile` now creates that directory for the app user, and the stack mounts a volume there |
+| after a red CI run | The receipt page ignored the category the user picked and saved the suggested one, unless another field was changed afterwards (a stale save handler). It showed up as two tests failing about once in 60 runs; a new test failed 5 of 5 before the fix |
 
 ## Existing issues found and not fixed
 
